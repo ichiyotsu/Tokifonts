@@ -22,6 +22,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun InstallResourcesScreen(vm: FontsViewModel, padding: PaddingValues) {
     val context = LocalContext.current
+    // 工具按用途分两组展示：先 Root工具，再安装器；组内顺序就是 InstallerTools 的顺序。
+    val groups = listOf(
+        "Root工具" to InstallerTools.filter { it.category == ToolCategory.RootTool },
+        "安装器" to InstallerTools.filter { it.category == ToolCategory.Installer },
+    )
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = padding.asPagePadding(),
@@ -34,33 +39,21 @@ fun InstallResourcesScreen(vm: FontsViewModel, padding: PaddingValues) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        item {
-            Surface(
-                onClick = { vm.installPage = "tutorials" },
-                shape = TokiCardShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(TokiSpacing.xl), verticalArrangement = Arrangement.spacedBy(TokiSpacing.sm)) {
-                    Text("教程", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(
-                        "按公开说明写的使用顺序，不含利用细节。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
+        groups.forEach { (groupTitle, tools) ->
+            item {
+                Text(groupTitle, style = MaterialTheme.typography.titleLarge)
             }
-        }
-        items(InstallerTools, key = { it.id }) { tool ->
-            Surface(shape = TokiCardShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(TokiSpacing.xl), verticalArrangement = Arrangement.spacedBy(TokiSpacing.sm)) {
-                    Text(tool.name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-                    Text(tool.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // 主入口不再直链某个写死的安装包：打开二级页面，读这个工具
-                        // 的仓库 Release，列最近 5 个版本，点 apk 文件直接下载。
-                        Button(onClick = { vm.installPage = "releases:${tool.id}" }) { Text("查看版本") }
-                        OutlinedButton(onClick = { if (!openLink(context, tool.officialUrl)) vm.flash("没有可以打开链接的应用") }) { Text(tool.officialLabel) }
+            items(tools, key = { it.id }) { tool ->
+                Surface(shape = TokiCardShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(TokiSpacing.xl), verticalArrangement = Arrangement.spacedBy(TokiSpacing.sm)) {
+                        Text(tool.name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+                        Text(tool.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // 主入口不再直链某个写死的安装包：打开二级页面，读这个工具
+                            // 的仓库 Release，列最近 5 个版本，点 apk 文件直接下载。
+                            Button(onClick = { vm.installPage = "releases:${tool.id}" }) { Text("查看版本") }
+                            OutlinedButton(onClick = { if (!openLink(context, tool.officialUrl)) vm.flash("没有可以打开链接的应用") }) { Text(tool.officialLabel) }
+                        }
                     }
                 }
             }

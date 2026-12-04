@@ -2,6 +2,7 @@ package com.ichiyotsu.tokifonts
 
 import android.app.Application
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
@@ -32,7 +33,7 @@ sealed interface FaceStatus {
     data object Absent : FaceStatus
     data object Queued : FaceStatus
     data class Downloading(val progress: Float) : FaceStatus
-    data class Ready(val file: File) : FaceStatus
+    data class Ready(val uri: Uri) : FaceStatus
     data class Failed(val message: String) : FaceStatus
 }
 
@@ -66,7 +67,7 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
     var tab by mutableIntStateOf(savedState["tab"] ?: 0)
     var openFamilyId by mutableStateOf<String?>(savedState["openFamilyId"])
     var installPage by mutableStateOf(savedState["installPage"] ?: "fonts")
-    /** 设置页的二级页面："main" 主页 / "files" 字体文件管理。 */
+    /** 设置页的二级页面："main" 索引 / "general" 通用 / "storage" 存储 / "files" 字体文件管理 / "about" 关于。 */
     var settingsPage by mutableStateOf(savedState["settingsPage"] ?: "main")
     var updateOffer by mutableStateOf<UpdateOffer?>(null)
     var updateChecking by mutableStateOf(false)
@@ -80,8 +81,6 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
     var messageSeq by mutableIntStateOf(0)
         private set
     var cacheBytes by mutableLongStateOf(0L)
-        private set
-    var exported by mutableStateOf<Set<String>>(emptySet())
         private set
 
     /** 一键下载全部的聚合进度（非 null = 进行中；状态在 ViewModel，切标签页不丢失）。 */
@@ -107,7 +106,6 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
         backdropBlur = prefs.getBoolean(KEY_BACKDROP_BLUR, true)
         previewText = prefs.getString(KEY_PREVIEW, DEFAULT_PREVIEW) ?: DEFAULT_PREVIEW
         previewOverrides = decodeOverrides(prefs.getString(KEY_PREVIEW_OVERRIDES, null))
-        exported = prefs.getStringSet(KEY_EXPORTED, emptySet()).orEmpty().toSet()
         viewModelScope.launch {
             // 导航状态写进 SavedStateHandle：进程被杀后回来，tab、详情页、搜索、筛选都还在。
             snapshotFlow { listOf(tab, openFamilyId, installPage, settingsPage, query, groupId, sectionId, searchOpen) }.collect {
@@ -136,6 +134,7 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
             try {
                 val json = getApplication<Application>().assets.open("catalog.json").bufferedReader().use { it.readText() }
                 val parsed = Catalog.parse(json)
+                store.migrateLegacyIfNeeded()
                 store.seedIfFirstLaunch()
                 onMain {
                     catalog = parsed
@@ -151,11 +150,11 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
     fun prepareForTest() {
         val json = getApplication<Application>().assets.open("catalog.json").bufferedReader().use { it.readText() }
         catalog = Catalog.parse(json)
+        store.migrateLegacyIfNeeded()
         store.seedIfFirstLaunch()
         refreshLocal()
         catalog?.face("3001")?.let { face ->
-            val file = store.file(face)
-            if (file.exists()) typefaces.put(typeKey(face, null), Typeface.createFromFile(file))
+            store.localCopy(face)?.let { file -> typefaces.put(typeKey(face, null), Typeface.createFromFile(file)) }
         }
     }
 
@@ -359,18 +358,20 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
 
     fun refreshLocal() {
         val parsed = catalog ?: return
-        // 进程被杀遗留的 .part 没有任何代码路径会删（storedBytes 也不统计它）：刷新时顺手清掉。
+        // 进程被杀遗留的暂存残片没有任何代码路径会删（storedBytes 也不统计它）：刷新时顺手清掉。
         store.cleanOrphanParts(jobs.keys.toSet())
+        // 成品在公共下载目录：先重建 MediaStore 索引，下面的存在性/占用都认这份索引。
+        store.scan()
         val next = mutableMapOf<String, FaceStatus>()
         for ((id, state) in downloads) {
             if (state is FaceStatus.Downloading || state is FaceStatus.Queued || state is FaceStatus.Failed) next[id] = state
         }
         for (face in parsed.families.flatMap { it.faces }) {
-            val file = store.file(face)
-            // 只判存在不够：解压/下载失败残留的坏文件至少要过一次文件头校验才标 Ready，
-            // 与 download() 落盘后的最终校验口径一致（按 dest 扩展名判格式）。
-            if (file.exists() && file.length() > 0L && FontStore.looksValid(file, file.extension)) {
-                next[face.id] = FaceStatus.Ready(file)
+            val uri = store.uri(face)
+            // 只在索引里有还不够：文件被截断/损坏时至少要过一次文件头校验才标 Ready，
+            // 与 download() 发布前的最终校验同一口径（按发布名扩展名判格式）。
+            if (uri != null && store.headValid(face)) {
+                next[face.id] = FaceStatus.Ready(uri)
             }
         }
         downloads = next
@@ -397,8 +398,13 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
                     // 解压是阻塞调用，取消打不断：取消/清除全部之后任务仍会走到这里。
                     // 已取消的 job 不许把状态写回 Ready，否则界面上“复活”为已下载。
                     if (jobRef?.isCancelled == false) {
-                        downloads = downloads + (face.id to FaceStatus.Ready(store.file(face)))
-                        cacheBytes = store.storedBytes()
+                        val uri = store.uri(face)
+                        if (uri != null) {
+                            downloads = downloads + (face.id to FaceStatus.Ready(uri))
+                            cacheBytes = store.storedBytes()
+                        } else {
+                            refreshLocal()
+                        }
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -526,8 +532,6 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
     fun delete(face: FontFace) {
         cancel(face)
         store.delete(face)
-        exported = exported - face.id
-        prefs.edit().putStringSet(KEY_EXPORTED, HashSet(exported)).apply()
         typefaces.evictAll()
         refreshLocal()
     }
@@ -536,26 +540,20 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
         jobs.values.toList().forEach { it.cancel() }
         jobs.clear()
         store.clear()
-        exported = emptySet()
-        prefs.edit().putStringSet(KEY_EXPORTED, emptySet()).apply()
         downloads = emptyMap()
         cacheBytes = 0L
         typefaces.evictAll()
         flash("已清除本机字体")
     }
 
-    fun export(face: FontFace) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val name = store.export(face)
-                onMain {
-                    exported = exported + face.id
-                    prefs.edit().putStringSet(KEY_EXPORTED, HashSet(exported)).apply()
-                    flash("已保存到下载目录：$name")
-                }
-            } catch (error: Throwable) {
-                onMain { flash(error.message ?: "保存失败") }
-            }
+    /**
+     * 详情页下载面板里已完成字重的「打开位置」：字体成品就在公共下载目录的
+     * TokiFonts 文件夹里，直接打开那个文件夹（[openSystemDownloadsFolder]），
+     * 不再需要旧版“先导出一份再打开”的绕行。
+     */
+    fun openInFileManager(face: FontFace) {
+        if (!openSystemDownloadsFolder(getApplication())) {
+            flash("无法打开文件管理器，字体在下载目录的 TokiFonts 文件夹：${store.displayName(face)}")
         }
     }
 
@@ -566,8 +564,8 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
     fun cachedTypeface(face: FontFace, wght: Int?): Typeface? = typefaces.get(typeKey(face, wght))
 
     suspend fun typefaceFor(face: FontFace, wght: Int?): Typeface? = withContext(Dispatchers.IO) {
-        val file = store.file(face)
-        if (!file.exists()) return@withContext null
+        // 成品在 MediaStore 里，Typeface.Builder 只吃本地文件：按需拷一份到 cacheDir。
+        val file = store.localCopy(face) ?: return@withContext null
         val key = typeKey(face, wght)
         typefaces.get(key)?.let { return@withContext it }
         // 文件头校验只看前 12 字节，截断/损坏的字体到这里才可能暴露：创建失败就标为失败，
@@ -659,7 +657,6 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
         private const val KEY_BACKDROP_BLUR = "backdrop_blur"
         private const val KEY_PREVIEW = "preview"
         private const val KEY_PREVIEW_OVERRIDES = "preview_overrides"
-        private const val KEY_EXPORTED = "exported"
         private fun decodeOverrides(raw: String?): Map<String, String> {
             if (raw.isNullOrBlank()) return emptyMap()
             val json = org.json.JSONObject(raw)

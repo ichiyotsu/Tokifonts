@@ -24,34 +24,6 @@ class ScreenshotTest {
     @Test fun settings() = shot("settings", false, 2)
     @Test fun settingsDark() = shot("settings-dark", true, 2)
 
-    @Test fun tutorialIndex() {
-        val vm = ready(false)
-        vm.installPage = "tutorials"
-        show(vm, 1)
-        rule.onRoot().captureRoboImage("build/shots/tutorials.png")
-    }
-
-    @Test fun tutorialsDark() {
-        val vm = ready(true)
-        vm.installPage = "tutorials"
-        show(vm, 1)
-        rule.onRoot().captureRoboImage("build/shots/tutorials-dark.png")
-    }
-
-    @Test fun tutorial() {
-        val vm = ready(false)
-        vm.installPage = "tutorial:samfonts"
-        show(vm, 1)
-        rule.onRoot().captureRoboImage("build/shots/tutorial.png")
-    }
-
-    @Test fun tutorialDark() {
-        val vm = ready(true)
-        vm.installPage = "tutorial:samfonts"
-        show(vm, 1)
-        rule.onRoot().captureRoboImage("build/shots/tutorial-dark.png")
-    }
-
     @Test fun detailShowsBundledFont() {
         val vm = ready(false)
         vm.openFamilyId = "google-sans"

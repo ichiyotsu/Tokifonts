@@ -4,6 +4,7 @@ package com.ichiyotsu.tokifonts
 
 import android.graphics.Typeface as AndroidTypeface
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.BasicTextField
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,15 +31,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -113,18 +116,8 @@ fun LibraryScreen(vm: FontsViewModel, padding: PaddingValues) {
             },
             verticalArrangement = Arrangement.spacedBy(TokiSpacing.lg),
         ) {
-        if (vm.searchOpen) {
-            item {
-                OutlinedTextField(
-                    value = vm.query,
-                    onValueChange = { vm.query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("搜索字体、厂商或字重") },
-                    shape = RoundedCornerShape(28.dp),
-                )
-            }
-        }
+        // 搜索输入已搬到左侧浮板（LibrarySearchPanel）：列表这里只按 vm.query 过滤，
+        // 不再在列表顶端塞输入框——输入框一出现就把列表往下顶，边打字边看结果时画面跳动。
         item {
             // 分组行：大分类（公司字库 / 品牌主题 / …）已移到顶栏菜单打开的左边栏，
             // 这里只留分组（苹果 / 谷歌 / …）的横向行，边缘淡出。
@@ -170,6 +163,146 @@ private fun FontFamily.matches(query: String): Boolean {
         .plus(faces.map { "${it.weightName} ${it.weightLabel} ${it.optical}" })
         .joinToString(" ")
     return haystack.contains(query, ignoreCase = true)
+}
+
+/** 搜索建议的两路结果：命中的品牌（分组）与命中的字体家族，分开成组展示。 */
+data class SearchSuggestions(val brands: List<FontSection>, val families: List<FontFamily>)
+
+/**
+ * 左侧搜索面板的建议计算（纯函数，方便单测）。
+ *
+ * 只查三处：字体中文名、英文名、所属品牌名——建议是“打字过程中的导航”，
+ * 查太宽（简介 / 标签 / 别名）会把列表淹掉；列表本身的过滤仍走 [FontFamily.matches]
+ * 的全字段匹配，两边口径故意不同。品牌名命中是双路的：品牌本身进 [SearchSuggestions.brands]
+ * （点它跳到该品牌的分组视图），它旗下的字体经品牌名也进 families（点它直达详情）。
+ * families 上限 12 套：面板高度有限，超出的部分回到列表里按同一 query 也能看到。
+ */
+fun searchSuggestions(catalog: Catalog, query: String): SearchSuggestions {
+    val q = query.trim()
+    if (q.isEmpty()) return SearchSuggestions(emptyList(), emptyList())
+    val brands = catalog.sections.filter { it.name.contains(q, ignoreCase = true) }
+    val brandNames = catalog.sections.associate { it.id to it.name }
+    val families = catalog.families.filter { family ->
+        family.name.contains(q, ignoreCase = true) ||
+            family.nameEn.contains(q, ignoreCase = true) ||
+            brandNames[family.section].orEmpty().contains(q, ignoreCase = true)
+    }.take(12)
+    return SearchSuggestions(brands, families)
+}
+
+/**
+ * 左侧搜索浮板的内容：输入框 + 实时建议（品牌组 + 字体组）。
+ * 容器（浮板几何、玻璃背板）由 TokiApp 按分类抽屉同款规格给出，这里只出内容。
+ * 输入即查：vm.query 一变，列表那边的过滤和这里的建议同步刷新。
+ */
+@Composable
+fun LibrarySearchPanel(vm: FontsViewModel, onClose: () -> Unit) {
+    // 打开面板就聚焦输入框并弹键盘：搜索是“点开就打字”的动作，不该再让用户点一下输入框。
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = TokiSpacing.lg, vertical = TokiSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(TokiSpacing.sm),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = vm.query,
+                onValueChange = { vm.query = it },
+                modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                singleLine = true,
+                label = { Text("搜索字体、厂商或品牌") },
+                shape = RoundedCornerShape(28.dp),
+            )
+            IconButton(onClick = onClose) { Symbol("close", size = 24.dp) }
+        }
+        val catalog = vm.catalog
+        when {
+            // 目录还没加载完：只留输入行，下面什么都不出（加载完组合会自己刷新）。
+            catalog == null -> Unit
+            vm.query.isBlank() -> Text(
+                "输入中文名、英文名或品牌，例如：苹方、PingFang、苹果",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> {
+                val suggestions = searchSuggestions(catalog, vm.query)
+                if (suggestions.brands.isEmpty() && suggestions.families.isEmpty()) {
+                    Text(
+                        "没有匹配的字体",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (suggestions.brands.isNotEmpty()) {
+                    Text(
+                        "品牌",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    suggestions.brands.forEach { brand ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    // 赋值顺序不能反：setGroup 在当前品牌不属于目标分类时
+                                    // 会把 sectionId 重置成 "all"，所以先切分类、再指定品牌；
+                                    // query 清空，否则回到列表还被这个词过滤着，看不到品牌全量。
+                                    vm.setGroup(brand.group)
+                                    vm.sectionId = brand.id
+                                    vm.query = ""
+                                    onClose()
+                                }
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(brand.name, style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                "${catalog.families.count { it.section == brand.id }} 套",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                if (suggestions.families.isNotEmpty()) {
+                    Text(
+                        "字体",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    suggestions.families.forEach { family ->
+                        val sectionName = catalog.sections.firstOrNull { it.id == family.section }?.name.orEmpty()
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    // query 故意不清：点开详情再返回时，列表仍按这个词过滤，
+                                    // 这套字体在结果里的上下文还在。
+                                    vm.openFamilyId = family.id
+                                    onClose()
+                                }
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column {
+                                Text(family.name, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    // 英文名缺失时只写品牌名，不留一个悬空的分隔符。
+                                    if (family.nameEn.isBlank()) sectionName else "${family.nameEn} · $sectionName",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -417,16 +550,11 @@ private fun PreviewEditor(vm: FontsViewModel, familyId: String, typeface: Androi
 
 @Composable
 private fun DownloadBlock(vm: FontsViewModel, family: FontFamily, face: FontFace, state: FaceStatus) {
-    // 图一的下载行：主段永远是“下载字体”——没下载时点它下载当前字重，
-    // 已下载时点它开菜单选别的字重；箭头段开多选下拉菜单。
-    // 保存到下载、分享、下载全部都已去掉（本轮用户要求）。
-    var menuOpen by remember(family.id) { mutableStateOf(false) }
-    var menuSelection by remember(family.id) { mutableStateOf(setOf(face.id)) }
-    // 菜单候选与字重行同一口径（光学尺寸过滤后按字重去重），每项即一个下载目标。
-    val pool = family.faces.filter { face.optical.isBlank() || it.optical == face.optical }
-    val menuFaces = pool.distinctBy { it.variable to it.weight }.sortedWith(compareBy({ it.variable }, { it.weight }))
-    val menuPending = menuSelection.mapNotNull { id -> menuFaces.firstOrNull { it.id == id } }
-        .filter { vm.status(it.id) !is FaceStatus.Ready }
+    // 下载入口：主按钮点开底部面板（FontDownloadSheet），每个字重在面板里单独
+    // 下载、看状态和进度（旧的分体按钮 + 多选下拉菜单已被面板取代）。
+    // 当前选中的字重正在下载时，主按钮变「取消」（掐这一个），与旧行为一致；
+    // 已下载时主按钮右边保留删除 / 打开（针对当前选中字重）。
+    var sheetOpen by remember(family.id) { mutableStateOf(false) }
     if (state is FaceStatus.Downloading && state.progress >= 0f) {
         LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
     } else if (state is FaceStatus.Downloading || state is FaceStatus.Queued) {
@@ -436,18 +564,16 @@ private fun DownloadBlock(vm: FontsViewModel, family: FontFamily, face: FontFace
         Button(
             onClick = {
                 when (state) {
-                    is FaceStatus.Ready -> { menuSelection = setOf(face.id); menuOpen = true }
                     is FaceStatus.Downloading, FaceStatus.Queued -> vm.cancel(face)
-                    else -> vm.download(face)
+                    else -> sheetOpen = true
                 }
             },
             modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-            shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 8.dp, bottomEnd = 8.dp),
+            shape = RoundedCornerShape(28.dp),
         ) {
             Text(
                 when (state) {
                     is FaceStatus.Downloading, FaceStatus.Queued -> "取消"
-                    is FaceStatus.Failed -> "重试"
                     else -> "下载字体"
                 },
                 style = MaterialTheme.typography.titleMedium,
@@ -455,55 +581,106 @@ private fun DownloadBlock(vm: FontsViewModel, family: FontFamily, face: FontFace
                 maxLines = 2,
             )
         }
-        Box {
-            Button(
-                onClick = { menuSelection = setOf(face.id); menuOpen = true },
-                modifier = Modifier.size(56.dp),
-                shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 28.dp, bottomEnd = 28.dp),
-                contentPadding = PaddingValues(0.dp),
-            ) {
-                Symbol("keyboard_arrow_down", size = 24.dp)
-            }
-            TokiDropdownMenu(
-                expanded = menuOpen,
-                onDismissRequest = { menuOpen = false },
-                hazeState = if (LocalBackdropBlur.current) LocalHazeState.current else null,
-            ) {
-                menuFaces.forEach { candidate ->
-                    val ready = vm.status(candidate.id) is FaceStatus.Ready
-                    TokiSelectableMenuItem(
-                        selected = candidate.id in menuSelection,
-                        label = (if (candidate.variable) "可变" else candidate.weightLabel) + if (ready) " · 已下载" else "",
-                        onClick = {
-                            menuSelection =
-                                if (candidate.id in menuSelection) menuSelection - candidate.id
-                                else menuSelection + candidate.id
-                        },
-                    )
-                }
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            "下载所选（${menuPending.size} 个）",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    onClick = {
-                        menuPending.forEach { vm.download(it) }
-                        menuOpen = false
-                    },
-                    enabled = menuPending.isNotEmpty(),
-                    // 与可选菜单项同一套左右间距（8dp），文字左右对齐。
-                    modifier = Modifier.padding(horizontal = TokiSpacing.sm),
-                )
-            }
-        }
         if (state is FaceStatus.Ready) {
             TextButton(onClick = { vm.delete(face) }) { Text("删除") }
             TextButton(onClick = { vm.openWith(face) }) { Text("打开") }
+        }
+    }
+    if (sheetOpen) {
+        FontDownloadSheet(vm, family, face, onDismiss = { sheetOpen = false })
+    }
+}
+
+/**
+ * 详情页的下载面板（底部弹出）：同一套字体的每个字重一行，各自下载、各自看状态。
+ * 行内状态直接读 ViewModel 的 downloads——下载状态在 ViewModel 级，关掉面板、
+ * 切到别的页面，下载都在后台继续；顶栏右端同时会出现「下载中」钮可以跳回来。
+ * 下载中在对应行下方出进度条；到 100%（Ready）显示「完成」，并给出打开所在
+ * 文件夹的入口（走 [FontsViewModel.openInFileManager]：文件本体就在公共下载
+ * 目录的 TokiFonts 文件夹里，直接打开那个文件夹）。
+ * 候选与旧下拉菜单同一口径：按当前选中字重的光学尺寸过滤后按字重去重。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FontDownloadSheet(
+    vm: FontsViewModel,
+    family: FontFamily,
+    selected: FontFace,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState()
+    val pool = family.faces.filter { selected.optical.isBlank() || it.optical == selected.optical }
+    val weights = pool.distinctBy { it.variable to it.weight }
+        .sortedWith(compareBy({ it.variable }, { it.weight }))
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(TokiSpacing.sm),
+        ) {
+            Text(family.name, style = MaterialTheme.typography.titleLarge)
+            Text(
+                "每个字重单独下载，关掉面板也会在后台继续。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            weights.forEach { face -> DownloadWeightRow(vm, face) }
+        }
+    }
+}
+
+/** 下载面板里的一行：一个字重的名字、状态（完成 / 下载中百分比 / 失败原因）和它自己的动作。 */
+@Composable
+private fun DownloadWeightRow(vm: FontsViewModel, face: FontFace) {
+    val state = vm.status(face.id)
+    Column(Modifier.fillMaxWidth().padding(vertical = TokiSpacing.sm)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    if (face.variable) "可变" else face.weightLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    when (state) {
+                        is FaceStatus.Ready -> "完成"
+                        is FaceStatus.Downloading ->
+                            if (state.progress >= 0f) "下载中 ${(state.progress * 100).toInt()}%" else "正在解压"
+                        FaceStatus.Queued -> "排队中"
+                        is FaceStatus.Failed -> "下载失败：${state.message}"
+                        FaceStatus.Absent -> "未下载 · ${face.bytes.toSizeLabel()}"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (state is FaceStatus.Ready) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+            when (state) {
+                is FaceStatus.Ready -> TextButton(onClick = { vm.openInFileManager(face) }) {
+                    Symbol("folder_open", size = 18.dp)
+                    Text("打开位置", modifier = Modifier.padding(start = 4.dp))
+                }
+                is FaceStatus.Downloading, FaceStatus.Queued ->
+                    TextButton(onClick = { vm.cancel(face) }) { Text("取消") }
+                is FaceStatus.Failed ->
+                    TextButton(onClick = { vm.download(face) }) { Text("重试") }
+                FaceStatus.Absent ->
+                    Button(onClick = { vm.download(face) }) { Text("下载") }
+            }
+        }
+        if (state is FaceStatus.Downloading || state is FaceStatus.Queued) {
+            if (state is FaceStatus.Downloading && state.progress >= 0f) {
+                LinearProgressIndicator(
+                    progress = { state.progress },
+                    modifier = Modifier.fillMaxWidth().padding(top = TokiSpacing.sm),
+                )
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = TokiSpacing.sm))
+            }
         }
     }
 }
@@ -584,33 +761,68 @@ fun LibraryDrawerContent(vm: FontsViewModel, onClose: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = TokiSpacing.lg, vertical = TokiSpacing.xl),
+            .padding(vertical = TokiSpacing.xl),
         verticalArrangement = Arrangement.spacedBy(TokiSpacing.sm),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("分类", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 24.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("分类", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.weight(1f))
             TokiLongPressLabel("关闭") {
                 IconButton(onClick = onClose) { Symbol("close", size = 24.dp) }
             }
         }
-        NavigationDrawerItem(
-            label = { Text("全部") },
+        // 对齐算术（不用 NavigationDrawerItem 的原因也在此）：M3 的 DrawerItem 自带内部
+        // 左边距，label 起点比「分类」标题更靠右，两者左缘永远对不齐，所以改手写行自己算：
+        // 标题行左 padding 24dp → 标题左缘在 24dp；
+        // 条目外层行 padding 8dp + 内层胶囊水平 padding 16dp = 24dp → label 左缘同为 24dp；
+        // 计数贴胶囊内行尾，右缘 = 宽 −(8+16) = 宽−24dp。
+        // 关闭键与计数的对齐（真机反馈：× 看起来和数字不在一条线上）：IconButton 是
+        // 48dp 盒、24dp 字形居中，字形右缘比盒右缘内缩 12dp——标题行右 padding 因此
+        // 用 12dp 而不是 24dp，× 字形右缘 = 宽 −12 −12 = 宽−24dp，与计数右缘同线；
+        // 标题行 min 高 52dp 与条目行同高（条目 = 上下 14dp + 文字 24dp），× 与计数
+        // 都落在各自行的垂直中线（26dp）上。
+        // Column 本身因此不设水平 padding，全部边距由每行自己承担。
+        LibraryDrawerRow(
+            label = "全部",
+            count = catalog?.families?.size ?: 0,
             selected = vm.groupId == "all",
             onClick = { vm.setGroup("all"); onClose() },
-            badge = { Text("${catalog?.families?.size ?: 0}", style = MaterialTheme.typography.labelLarge) },
         )
         catalog?.groups?.forEach { group ->
-            NavigationDrawerItem(
-                label = { Text(group.name) },
+            LibraryDrawerRow(
+                label = group.name,
+                count = catalog.families.count { it.group == group.id },
                 selected = vm.groupId == group.id,
                 onClick = { vm.setGroup(group.id); onClose() },
-                badge = {
-                    Text(
-                        "${catalog.families.count { it.group == group.id }}",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                },
             )
+        }
+    }
+}
+
+/** 分类抽屉的一行：全圆角胶囊选中态 + 名称 / 计数同行两端，几何见 [LibraryDrawerContent] 的对齐注释。 */
+@Composable
+private fun LibraryDrawerRow(label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(percent = 50))
+                .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.titleMedium, color = contentColor)
+            Spacer(Modifier.weight(1f))
+            Text("$count", style = MaterialTheme.typography.labelLarge, color = contentColor)
         }
     }
 }
