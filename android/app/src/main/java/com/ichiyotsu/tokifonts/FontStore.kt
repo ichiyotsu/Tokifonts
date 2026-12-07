@@ -53,6 +53,9 @@ class FontStore(private val context: Context) {
 
     data class Entry(val uri: Uri, val size: Long)
 
+    /** 设备字体文件一条：Download 目录（含子文件夹）下扫到的一个字体文件。 */
+    data class DeviceFontFile(val name: String, val size: Long, val relativePath: String, val uri: Uri)
+
     @Volatile
     private var index: Map<String, Entry> = emptyMap()
 
@@ -108,6 +111,48 @@ class FontStore(private val context: Context) {
         }.onFailure { Log.w(TAG, "扫描下载目录失败", it) }
         index = next
         indexLoaded = true
+    }
+
+    /**
+     * 扫整个公共 Download 目录（含子文件夹，如 Download/TokiFonts）下的字体文件
+     * （ttf / otf / ttc / woff / woff2），给「设备字体文件」页用。
+     * 口径要说清：本应用没有任何存储权限，在分区存储下 MediaStore 只把本应用自己
+     * 发布的文件暴露给本应用——所以实际能列出的就是 Download/TokiFonts 里本应用
+     * 下载的字体（外加系统恰好放行的条目）；别人放进 Download 的字体文件看不到，
+     * 这里不假装能扫到。查询本身按整个 Download 写，日后系统放行范围变大时自动跟上。
+     */
+    fun scanDeviceFontFiles(): List<DeviceFontFile> {
+        val projection = arrayOf(
+            MediaStore.Downloads._ID,
+            MediaStore.Downloads.DISPLAY_NAME,
+            MediaStore.Downloads.SIZE,
+            MediaStore.Downloads.IS_PENDING,
+            MediaStore.Downloads.RELATIVE_PATH,
+        )
+        val found = mutableListOf<DeviceFontFile>()
+        runCatching {
+            resolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                projection,
+                "${MediaStore.Downloads.RELATIVE_PATH} LIKE ?",
+                arrayOf("Download%"),
+                "${MediaStore.Downloads.DISPLAY_NAME} ASC",
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.DISPLAY_NAME)
+                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.SIZE)
+                val pendingCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.IS_PENDING)
+                val pathCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.RELATIVE_PATH)
+                while (cursor.moveToNext()) {
+                    if (cursor.getInt(pendingCol) != 0) continue
+                    val name = cursor.getString(nameCol) ?: continue
+                    if (name.substringAfterLast('.', "").lowercase() !in FONT_FILE_EXTS) continue
+                    val uri = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cursor.getLong(idCol).toString())
+                    found += DeviceFontFile(name, cursor.getLong(sizeCol), cursor.getString(pathCol) ?: "Download/", uri)
+                }
+            }
+        }.onFailure { Log.w(TAG, "扫描设备字体文件失败", it) }
+        return found
     }
 
     fun uri(face: FontFace): Uri? {
@@ -339,8 +384,6 @@ class FontStore(private val context: Context) {
 
     fun share(face: FontFace) = send(face, Intent.ACTION_SEND, "分享字体文件")
 
-    fun openWith(face: FontFace) = send(face, Intent.ACTION_VIEW, "用其他应用打开")
-
     private fun send(face: FontFace, action: String, title: String) {
         // 成品就在公共下载目录，直接用 MediaStore 的 content Uri 分享/打开，不再经 FileProvider。
         val uri = uri(face) ?: error("还没有下载这个字体")
@@ -458,6 +501,8 @@ class FontStore(private val context: Context) {
         const val KEY_SEEDED = "seeded_ui_fonts"
         val RELATIVE_PATH: String = "${Environment.DIRECTORY_DOWNLOADS}/TokiFonts"
         private const val TAG = "FontStore"
+        /** 「设备字体文件」认的字体扩展名。 */
+        val FONT_FILE_EXTS: Set<String> = setOf("ttf", "otf", "ttc", "woff", "woff2")
 
         fun looksValid(file: File, format: String): Boolean {
             if (!file.exists() || file.length() < 12) return false
@@ -518,11 +563,19 @@ fun openSystemDownloadsFolder(context: Context): Boolean {
     return runCatching { context.startActivity(downloadsIntent) }.isSuccess
 }
 
-/** 当前是否连着 Wi-Fi：详情页自动下载预览只在 Wi-Fi 下触发，移动数据下不静默耗流量。 */
-fun isWifiConnected(context: Context): Boolean {
-    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-        ?: return false
-    val network = manager.activeNetwork ?: return false
-    val capabilities = manager.getNetworkCapabilities(network) ?: return false
-    return capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+/**
+ * 在系统文件管理器里打开某个设备字体文件所在的文件夹（「设备字体文件」页的「打开」）。
+ * 路线：先按文件的 RELATIVE_PATH 拼 DocumentsUI 目录（primary:Download/…），
+ * 失败退回 [openSystemDownloadsFolder] 的整条路线（TokiFonts → Download → 下载 UI）。
+ */
+fun openDeviceFontFileLocation(context: Context, file: FontStore.DeviceFontFile): Boolean {
+    val folder = file.relativePath.trim('/').removePrefix("Download").trim('/')
+    val docId = if (folder.isEmpty()) "primary:Download" else "primary:Download/$folder"
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        val uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", docId)
+        setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (runCatching { context.startActivity(intent) }.isSuccess) return true
+    return openSystemDownloadsFolder(context)
 }

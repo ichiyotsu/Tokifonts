@@ -214,19 +214,6 @@ object FontUrls {
     }
 }
 
-/**
- * 详情页预览的预设参考文本：（短标签，全文）。点一下就把该字体的预览文字换成这段，
- * 不用自己现想句子；它和自定义输入走同一条通道——选预设就是把全文设为该字体的预览文字，
- * 之后随时能在输入框里改；输入框清空时，列表卡会回退到默认文本展示。
- */
-val PREVIEW_PRESETS: List<Pair<String, String>> = listOf(
-    "兰亭序" to "永和九年，岁在癸丑",
-    "简繁对照" to "字体之美，源于细节；字體之美，源於細節",
-    "英文字母" to "AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz",
-    "数字标点" to "0123456789 ，。、；：？！（）【】％＠＃＆＊",
-    "日文假名" to "いろはにほへと ちりぬるを アイウエオカキクケコ",
-)
-
 fun Long.toSizeLabel(): String {
     if (this < 1024) return "$this B"
     val kb = this / 1024.0

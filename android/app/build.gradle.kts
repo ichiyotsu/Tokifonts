@@ -66,6 +66,9 @@ dependencies {
     val bom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(bom)
     implementation("androidx.compose.material3:material3:1.5.0-rc01")
+    // UI 图标与 TokiMusic 同源：material-icons-extended 的 Icons.Rounded 矢量图标
+    //（细描边），版本与 TokiMusic 的固定 pin 一致（1.7.8）。Symbol 的映射见 Icons.kt。
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.animation:animation")

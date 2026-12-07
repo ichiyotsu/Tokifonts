@@ -3,73 +3,116 @@ package com.ichiyotsu.tokifonts
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.io.File
-import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.cancellation.CancellationException
-import okhttp3.Call
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class UpdateOffer(
+/**
+ * 应用内更新（本轮按 TokiMusic 的机制重写，替代旧的 UpdateOffer/VersionNames 一套）：
+ * - 检查：读 GitHub releases 列表，找最新一条可更新的 release，比对版本号；
+ *   有新版只弹提醒（底部弹窗，见 UpdateDialog 的 UpdatePrompt），不自动下载；
+ * - 确认后：先确认「安装未知应用」权限，再流式下载（真实字节进度），
+ *   下完调起系统安装器。
+ * TokiFonts 与 TokiMusic 的两处分轨适配（机制差异的最小改动，不另发明）：
+ * 1. 不能用 TokiMusic 的 /releases/latest——本仓库 Main / Pro 双轨发版，
+ *    latest 可能是 Pro 的包；这里扫 releases 列表，只认 Main 轨 tag（v*，
+ *    跳过 pro-v*）且非 draft / 非 prerelease 的第一条。
+ * 2. FileProvider authority 用本 App 既有的 `.files`（TokiMusic 是 `.fileprovider`）；
+ *    另外保留旧机制的 sha256 校验：release 资产带 digest 时下载后比对，
+ *    不一致按下载失败处理（TokiMusic 没有这一步，这是本 App 原有的安全口径）。
+ */
+
+data class LatestRelease(
+    /** 不带 v 前缀的版本号（如 0.1.11）。 */
     val version: String,
+    /** Release 正文（弹窗里全文呈现，限高滚动，不截断）。 */
     val notes: String,
-    val url: String,
-    val assetName: String,
-    val sha256: String,
+    /** TokiFonts-{version}.apk 的下载地址；找不到对应附件时为 null。 */
+    val apkUrl: String?,
+    /** APK 附件的字节数（GitHub assets 的 size 字段）；拿不到时为 null。 */
+    val apkSizeBytes: Long? = null,
+    /** APK 附件的 sha256（assets 的 digest 字段）；拿不到时为空串，下载后不校验。 */
+    val sha256: String = "",
 )
 
-object VersionNames {
-    fun isNewer(remote: String, current: String): Boolean {
-        val next = stable(remote) ?: return false
-        // 远端带 - 后缀（beta）时不提示；但当前装的就是 beta 包时，要按去掉后缀的底版比，
-        // 且同底版的正式版也算更新，否则 beta 用户会永远收不到正式版。
-        val currentBase = current.trim().removePrefix("v").removePrefix("V")
-        val currentHadSuffix = '-' in currentBase
-        val now = stable(currentBase) ?: stable(currentBase.substringBefore('-')) ?: return false
-        for (index in 0..2) if (next[index] != now[index]) return next[index] > now[index]
-        return currentHadSuffix
-    }
+sealed interface UpdateCheckResult {
+    data class UpdateAvailable(val release: LatestRelease) : UpdateCheckResult
+    data object UpToDate : UpdateCheckResult
+    /** 网络失败或服务端返回非 200（由调用方提示「检查失败，请稍后重试」）。 */
+    data object Failed : UpdateCheckResult
+}
 
-    /** 从资产文件名里抠版本号，如 tokifonts-0.1.2-android.apk → 0.1.2。 */
-    fun fromFileName(name: String): String? {
-        val match = Regex("""(\d+)\.(\d+)\.(\d+)""").find(name) ?: return null
-        return match.value
+/** Semver 比较（忽略前导 v 与 -beta/-bN 等后缀；缺段按 0 计）。
+ * 返回 >0 表示 latest 比 current 新，0 表示相同，<0 表示更旧。照 TokiMusic 同名函数。 */
+fun compareVersions(current: String, latest: String): Int {
+    fun parts(v: String): List<Int> =
+        v.trim().removePrefix("v").substringBefore("-").split(".")
+            .map { it.toIntOrNull() ?: 0 }
+    val a = parts(current)
+    val b = parts(latest)
+    for (i in 0 until maxOf(a.size, b.size)) {
+        val d = (b.getOrElse(i) { 0 }) - (a.getOrElse(i) { 0 })
+        if (d != 0) return d
     }
+    return 0
+}
 
-    private fun stable(raw: String): IntArray? {
-        val version = raw.trim().removePrefix("v").removePrefix("V")
-        if ('-' in version) return null
-        val parts = version.split('.')
-        if (parts.size != 3) return null
-        return IntArray(3) { parts[it].toIntOrNull() ?: return null }
+/**
+ * 测试版本判定（照 TokiMusic，纯函数）：x.x.x-betax / x.x.x-alphax 视为测试版；
+ * 无后缀的正式版为 false。测试版仍走正常更新通道，只是弹窗文案改「发现测试版本」。
+ */
+fun isTestVersion(version: String): Boolean {
+    val suffix = version.trim().removePrefix("v").substringAfter('-', "")
+    return suffix.startsWith("beta") || suffix.startsWith("alpha")
+}
+
+/**
+ * 从一条 release 的 JSON 解析版本、说明与 APK 下载地址（纯函数，可单测）。
+ * 资产优先精确名 `TokiFonts-{version}.apk`，其次任意 .apk；版本号以 tag 为准
+ * （本仓库的发布流程里 tag 与资产名同源，旧机制按资产名抠版本的做法随重写去掉）。
+ */
+fun parseLatestRelease(json: JSONObject): LatestRelease? {
+    if (!json.has("tag_name")) return null
+    val version = json.optString("tag_name").removePrefix("v")
+    if (version.isBlank()) return null
+    val notes = json.optString("body", "")
+    var apkUrl: String? = null
+    var anyApkUrl: String? = null
+    var apkSizeBytes: Long? = null
+    var sha256 = ""
+    val assets = json.optJSONArray("assets") ?: return LatestRelease(version, notes, null)
+    for (i in 0 until assets.length()) {
+        val asset = assets.optJSONObject(i) ?: continue
+        val name = asset.optString("name")
+        val url = asset.optString("browser_download_url")
+        if (url.isEmpty()) continue
+        if (name.endsWith(".apk")) {
+            if (anyApkUrl == null) anyApkUrl = url
+            if (name == "TokiFonts-$version.apk") {
+                apkUrl = url
+                apkSizeBytes = asset.optLong("size", -1).takeIf { it >= 0 }
+                sha256 = asset.optString("digest").substringAfter("sha256:", "").lowercase()
+            }
+        }
     }
+    return LatestRelease(version, notes, apkUrl ?: anyApkUrl, apkSizeBytes, sha256)
 }
 
 object AppUpdate {
+    private const val RELEASES_URL = "https://api.github.com/repos/ichiyotsu/Tokifonts/releases?per_page=20"
     private val http = OkHttpClient.Builder()
-        .followRedirects(true)
-        .callTimeout(3, TimeUnit.MINUTES)
-        .readTimeout(2, TimeUnit.MINUTES)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
         .build()
-
-    // 更新下载在任一时刻最多一个：留住正在跑的 Call，取消时直接掐断连接。
-    // 只取消协程掐不断 execute() 的阻塞读，必须从 Call 这一层动手（与 FontStore.calls 同款）。
-    @Volatile
-    private var currentCall: Call? = null
-
-    /**
-     * 取消正在进行的更新下载：掐断连接后，下载会以 CancellationException 收尾，
-     * 残包由 [download] 的失败清理删掉。没有下载在进行时是无操作；
-     * 已下载完、待安装的包不经过这里，不受任何影响。
-     */
-    fun cancelDownload() {
-        currentCall?.cancel()
-    }
 
     /**
      * Main 轨认哪条 release：只认 tag 以 `v` 开头的（Main 轨）；
@@ -79,119 +122,114 @@ object AppUpdate {
     fun isMainTrackTag(tagName: String): Boolean =
         tagName.startsWith("v") && !tagName.startsWith("pro-v")
 
-    /**
-     * 查 Main 轨最新版：只认 Main 轨（tag `v*`）的 release，Pro 轨
-     * （tag `pro-v*`）一律跳过。用 releases 列表而不是 `/releases/latest`——
-     * latest 永远只返回最新的一条，Pro 发版后 Main 又发一版时顺序会乱，
-     * Main 用户可能收到 Pro 的包。资产名按发布命名：`TokiFonts-X.Y.Z.apk`。
-     * 版本号取资产文件名里的版本（取不到才回退到 tag 去掉 v 前缀），
-     * 只信 tag 会在 tag 与包内版本脱节时反复弹窗（见旧注释）。
-     */
-    fun latest(current: String): UpdateOffer? {
-        val request = Request.Builder()
-            .url("https://api.github.com/repos/ichiyotsu/Tokifonts/releases?per_page=20")
-            .header("User-Agent", "tokifonts/$current (https://github.com/ichiyotsu/Tokifonts)")
-            .header("Accept", "application/vnd.github+json")
-            .build()
-        http.newCall(request).execute().use { response ->
-            if (response.code == 404) return null
-            if (!response.isSuccessful) error("检查更新失败 HTTP ${response.code}")
-            val releases = JSONArray(response.body?.string().orEmpty())
-            for (releaseIndex in 0 until releases.length()) {
-                val json = releases.getJSONObject(releaseIndex)
-                if (json.optBoolean("draft") || json.optBoolean("prerelease")) continue
-                val tagVersion = json.optString("tag_name")
-                // Pro 轨（pro-v*）跳过，只认 Main 轨（v*）。
-                if (!isMainTrackTag(tagVersion)) continue
-                val assets = json.optJSONArray("assets") ?: continue
-                var chosen: JSONObject? = null
-                for (index in 0 until assets.length()) {
-                    val asset = assets.getJSONObject(index)
-                    val name = asset.optString("name")
-                    if (name.startsWith("TokiFonts-") && name.endsWith(".apk")) {
-                        chosen = asset
+    /** 查一次最新版：扫 releases 列表取第一条 Main 轨正式 release 再比对版本。 */
+    suspend fun check(currentVersion: String, apiUrl: String = RELEASES_URL): UpdateCheckResult =
+        withContext(Dispatchers.IO) {
+            try {
+                val req = Request.Builder()
+                    .url(apiUrl)
+                    .header("User-Agent", "TokiFonts-Android")
+                    .header("Accept", "application/vnd.github+json")
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@withContext UpdateCheckResult.Failed
+                    val releases = JSONArray(resp.body?.string() ?: return@withContext UpdateCheckResult.Failed)
+                    var release: LatestRelease? = null
+                    for (i in 0 until releases.length()) {
+                        val json = releases.optJSONObject(i) ?: continue
+                        if (json.optBoolean("draft") || json.optBoolean("prerelease")) continue
+                        if (!isMainTrackTag(json.optString("tag_name"))) continue
+                        release = parseLatestRelease(json)
                         break
                     }
-                    if (chosen == null && name.endsWith(".apk")) chosen = asset
+                    val latest = release ?: return@withContext UpdateCheckResult.Failed
+                    if (compareVersions(currentVersion, latest.version) > 0) {
+                        UpdateCheckResult.UpdateAvailable(latest)
+                    } else {
+                        UpdateCheckResult.UpToDate
+                    }
                 }
-                val asset = chosen ?: continue
-                val url = asset.optString("browser_download_url")
-                if (!url.startsWith("https://")) error("更新地址无效")
-                val assetName = asset.optString("name").ifBlank { "TokiFonts-update.apk" }
-                val fileVersion = VersionNames.fromFileName(assetName)
-                val version = fileVersion ?: tagVersion.removePrefix("v").removePrefix("V")
-                if (!VersionNames.isNewer(version, current)) return null
-                return UpdateOffer(
-                    version = version.removePrefix("v").removePrefix("V"),
-                    notes = json.optString("body"),
-                    url = url,
-                    assetName = assetName,
-                    sha256 = asset.optString("digest").substringAfter("sha256:", "").lowercase(),
-                )
+            } catch (_: Exception) {
+                UpdateCheckResult.Failed
             }
-            return null
         }
+}
+
+/** 更新包下载 + 安装（照 TokiMusic 的 UpdateInstaller）：下载到 cacheDir/update/，
+ * FileProvider 授临时读权限后调起系统安装器。 */
+object UpdateInstaller {
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    /** 本应用是否已被允许安装未知应用（Android 8 以下恒为 true）。 */
+    fun canInstallPackages(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+
+    /** 跳到本应用的「允许安装未知应用」系统设置页。 */
+    fun openUnknownSourcesSettings(context: Context) {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}"),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
     }
 
-    fun download(offer: UpdateOffer, dest: File, onProgress: (Float) -> Unit) {
-        dest.parentFile?.mkdirs()
+    /** 流式下载 APK；onProgress(已下载字节, 总字节，总字节未知时为 -1)。
+     * [sha256] 非空时下载后校验，不一致删包并返回 null。失败返回 null
+     * （调用方提示「下载失败，请稍后重试」）。 */
+    suspend fun downloadApk(
+        context: Context,
+        url: String,
+        version: String,
+        sha256: String = "",
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+    ): File? = withContext(Dispatchers.IO) {
         try {
-            downloadInto(offer, dest, onProgress)
-        } catch (error: Throwable) {
-            // 下载中途失败、被取消或校验不一致时都删掉残包，不让不完整的 APK 一直占着 cache。
-            dest.delete()
-            throw error
-        }
-    }
-
-    private fun downloadInto(offer: UpdateOffer, dest: File, onProgress: (Float) -> Unit) {
-        val request = Request.Builder().url(offer.url).header("User-Agent", "tokifonts/${offer.version}").build()
-        val call = http.newCall(request)
-        currentCall = call
-        try {
-            call.execute().use { response ->
-                if (!response.isSuccessful) error("下载更新失败 HTTP ${response.code}")
-                val body = response.body ?: error("更新包是空的")
+            val req = Request.Builder().url(url).header("User-Agent", "TokiFonts-Android").build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null
+                val body = resp.body ?: return@withContext null
+                val dir = File(context.cacheDir, "update").apply { mkdirs() }
+                val file = File(dir, "TokiFonts-$version.apk")
                 val total = body.contentLength()
-                val digest = MessageDigest.getInstance("SHA-256")
+                val digest = if (sha256.isNotBlank()) MessageDigest.getInstance("SHA-256") else null
+                var done = 0L
                 body.byteStream().use { input ->
-                    dest.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        var read = 0L
-                        var last = -1f
+                    file.outputStream().use { output ->
+                        val buf = ByteArray(64 * 1024)
                         while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                            digest.update(buffer, 0, count)
-                            read += count
-                            if (total > 0) {
-                                val progress = read.toFloat() / total.toFloat()
-                                if (progress - last >= 0.02f || progress >= 1f) {
-                                    last = progress
-                                    onProgress(progress.coerceIn(0f, 1f))
-                                }
-                            }
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            output.write(buf, 0, n)
+                            digest?.update(buf, 0, n)
+                            done += n
+                            onProgress(done, total)
                         }
                     }
                 }
-                val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                if (offer.sha256.isNotBlank() && offer.sha256 != actual) error("更新包校验不一致")
+                if (digest != null) {
+                    val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (actual != sha256) {
+                        file.delete()
+                        return@withContext null
+                    }
+                }
+                file
             }
-        } catch (error: IOException) {
-            // 被 cancelDownload() 掐断时，OkHttp 抛的是 IOException：翻译成取消语义，
-            // 让调用方能把“用户取消”和“真的下载失败”分开处理。
-            if (call.isCanceled()) throw CancellationException("更新下载已取消")
-            throw error
-        } finally {
-            // 按值清：只清自己登记的这个 Call。一次新下载只会在上一次彻底结束后才开始，
-            // 这里再防一手，绝不抹掉后来者的句柄。
-            if (currentCall === call) currentCall = null
+        } catch (_: Exception) {
+            null
         }
     }
 
-    fun install(context: Context, file: File) {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    /** 调起系统安装器安装已下载的 APK（authority 用本 App 既有的 `.files`）。 */
+    fun installApk(context: Context, apk: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -3,6 +3,7 @@
 package com.ichiyotsu.tokifonts
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -26,12 +28,14 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -149,14 +154,14 @@ fun SettingsNote(text: String) {
 /**
  * 设置索引页（settingsPage = "main"）：入口组（通用 / 存储 / 关于）+ 全局预览文字。
  * 去向：外观 → 通用页（SettingsGeneralScreen）；存储整段（计数 / 一键下载 /
- * 文件管理 / 清除 / 卸载模块）→ 存储页（SettingsStorageScreen）；更新与关于
+ * 文件管理 / 设备字体文件 / 清除）→ 存储页（SettingsStorageScreen）；更新与关于
  * 合并进「关于」页（SettingsAboutScreen）。全局预览文字原在通用页，本轮按
  * 用户要求搬到索引页、放在入口组下方（关于入口之下）。
  */
 @Composable
 fun SettingsScreen(vm: FontsViewModel, padding: PaddingValues) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(padding.asPagePadding()),
+        Modifier.fillMaxSize().contentEdgeFade().verticalScroll(vm.settingsScrollState).imePadding().padding(padding.asPagePadding()),
         verticalArrangement = Arrangement.spacedBy(TokiSpacing.lg),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -164,31 +169,46 @@ fun SettingsScreen(vm: FontsViewModel, padding: PaddingValues) {
             SettingsEntryRow("存储", SettingsSegment.Middle) { vm.settingsPage = "storage" }
             SettingsEntryRow("关于", SettingsSegment.Last) { vm.settingsPage = "about" }
         }
-        Card(
+        // 「全局预览文字」标题在框外上方（与设置页其它段标题同一落位，用户定）；
+        // 框内只剩预览文字与右侧的恢复默认图标钮。预览文字框用 Android 17 /
+        // M3 Expressive 的填充式输入框：大圆角、填充容器色、静止状态不描边
+        // 不画下划线；标签槽去掉后框高随之变矮（不再为空标签留位）。
+        Column(verticalArrangement = Arrangement.spacedBy(TokiSpacing.sm)) {
+            Text(
+                "全局预览文字",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(start = TokiSpacing.titleGlyphInset),
+            )
+            TextField(
+            value = vm.previewText,
+            onValueChange = vm::updatePreview,
             modifier = Modifier.fillMaxWidth(),
-            shape = settingsSegmentShape(SettingsSegment.Single),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        ) {
-            Column(Modifier.padding(24.dp)) {
-                OutlinedTextField(
-                    value = vm.previewText,
-                    onValueChange = vm::updatePreview,
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 3,
-                    // 输入框圆角用平台默认值（TokiUI 语义：shape 只用于自己画的表面）。
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                    label = { Text("全局预览文字") },
-                )
-            }
+            minLines = 3,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            shape = RoundedCornerShape(28.dp),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                disabledIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+            ),
+            trailingIcon = {
+                // 「恢复默认」改成框内右侧的图标钮（用户定）：不用文字钮。外层留
+                // 12dp 右距让图标不贴框边，钮本身 40dp、字形 22dp，与框内文字区
+                // 之间靠 TextField 自带的 trailing 槽位隔开，文字不会钻到图标下。
+                Box(Modifier.padding(end = 12.dp)) {
+                    TokiLongPressLabel("恢复默认") {
+                        IconButton(onClick = vm::resetPreview, modifier = Modifier.size(40.dp)) {
+                            Symbol("restart_alt", size = 22.dp)
+                        }
+                    }
+                }
+            },
+            )
         }
         SettingsNote("字体列表和还没单独改过的详情页都用这段文字。某一套字体在详情页改过的，不会被这里覆盖。")
-        // 恢复默认与关于页的检查更新同一套按钮样式（56dp 实心按钮、粗体标题字）。
-        Button(
-            onClick = vm::resetPreview,
-            modifier = Modifier.heightIn(min = 56.dp),
-        ) {
-            Text("恢复默认", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        }
     }
 }
 
@@ -199,7 +219,7 @@ fun SettingsScreen(vm: FontsViewModel, padding: PaddingValues) {
 @Composable
 fun SettingsAboutScreen(vm: FontsViewModel, padding: PaddingValues) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(padding.asPagePadding()),
+        Modifier.fillMaxSize().contentEdgeFade().verticalScroll(rememberScrollState()).imePadding().padding(padding.asPagePadding()),
         verticalArrangement = Arrangement.spacedBy(TokiSpacing.lg),
     ) {
         Section(title = "更新") {
@@ -231,7 +251,7 @@ fun SettingsAboutScreen(vm: FontsViewModel, padding: PaddingValues) {
 @Composable
 fun SettingsGeneralScreen(vm: FontsViewModel, padding: PaddingValues) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(padding.asPagePadding()),
+        Modifier.fillMaxSize().contentEdgeFade().verticalScroll(rememberScrollState()).imePadding().padding(padding.asPagePadding()),
         verticalArrangement = Arrangement.spacedBy(TokiSpacing.lg),
     ) {
         Card(
@@ -263,16 +283,15 @@ fun SettingsGeneralScreen(vm: FontsViewModel, padding: PaddingValues) {
 /**
  * 存储页（settingsPage = "storage"）：原「存储」整段。
  * 计数 / 文件管理 / 清除下载是一组分段卡（首 / 中 / 末），说明在卡外；
- * 一键下载入口与卸载字体模块沿用原来的控件形态，两个确认弹窗随页搬来。
+ * 一键下载入口沿用原来的控件形态，清除下载的确认弹窗随页搬来。
  */
 @Composable
 fun SettingsStorageScreen(vm: FontsViewModel, padding: PaddingValues) {
     val catalog = vm.catalog
     var confirmClear by remember { mutableStateOf(false) }
-    var confirmUninstallModule by remember { mutableStateOf(false) }
     val downloaded = catalog?.families?.flatMap { it.faces }?.count { vm.status(it.id) is FaceStatus.Ready } ?: 0
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(padding.asPagePadding()),
+        Modifier.fillMaxSize().contentEdgeFade().verticalScroll(vm.settingsStorageScrollState).imePadding().padding(padding.asPagePadding()),
         verticalArrangement = Arrangement.spacedBy(TokiSpacing.lg),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -290,6 +309,7 @@ fun SettingsStorageScreen(vm: FontsViewModel, padding: PaddingValues) {
                 }
             }
             SettingsEntryRow("字体文件管理", SettingsSegment.Middle, enabled = downloaded > 0) { vm.settingsPage = "files" }
+            SettingsEntryRow("设备字体文件", SettingsSegment.Middle) { vm.settingsPage = "devicefonts" }
             SettingsActionRow("清除下载", SettingsSegment.Last, enabled = downloaded > 0 || vm.cacheBytes > 0) { confirmClear = true }
         }
         SettingsNote("文件保存在下载目录的 TokiFonts 文件夹。清除后需要重新下载。界面附带的 Google Sans 三档字重会在下次启动时自动补回。")
@@ -297,35 +317,12 @@ fun SettingsStorageScreen(vm: FontsViewModel, padding: PaddingValues) {
         vm.bulk?.let { bulk ->
             BulkProgressCard(bulk, onCancel = vm::cancelBulkDownload)
         }
-        SettingsNote("之前版本换过系统字体的话，手机里可能还装着 Inter 字体模块。换字体功能已移除，这里只能把它卸掉，恢复原厂字体。")
-        OutlinedButton(
-            onClick = { confirmUninstallModule = true },
-            enabled = !vm.uninstallWorking,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        ) {
-            Text(
-                if (vm.uninstallWorking) "正在卸载…" else "卸载已装字体模块",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        if (vm.uninstallNeedsReboot) {
-            Text(
-                "模块已删，但软重启没确认，请重启手机让原厂字体生效。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Button(
-                onClick = vm::rebootPhone,
-                modifier = Modifier.heightIn(min = 56.dp),
-            ) {
-                Text("重启手机", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            }
-        }
     }
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
+            modifier = Modifier.tokiDialogWidth(),
+            properties = TokiDialogProperties,
             title = { Text("清除下载") },
             text = { Text("删除已经下载到本应用的字体文件。系统下载目录里另存的副本不会被删掉。") },
             confirmButton = {
@@ -335,20 +332,6 @@ fun SettingsStorageScreen(vm: FontsViewModel, padding: PaddingValues) {
                 }) { Text("清除") }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } },
-        )
-    }
-    if (confirmUninstallModule) {
-        AlertDialog(
-            onDismissRequest = { confirmUninstallModule = false },
-            title = { Text("卸载已装字体模块") },
-            text = { Text("删掉已装的 Inter 字体模块（/data/adb/modules/tokifonts-font），然后软重启 zygote，恢复原厂字体。需要 root 授权；没有装模块时会直接提示，不做任何改动。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmUninstallModule = false
-                    vm.uninstallInstalledModule()
-                }) { Text("卸载") }
-            },
-            dismissButton = { TextButton(onClick = { confirmUninstallModule = false }) { Text("取消") } },
         )
     }
 }
@@ -400,6 +383,52 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 /**
+ * 设备字体文件（设置 → 存储 → 设备字体文件）：列 Download 目录下 MediaStore 对本应用
+ * 可见的字体文件（进入页面时重新扫描）。每行文件名 + 大小（在子文件夹里时再加一行
+ * 位置），「打开」在系统文件管理器里打开它所在的文件夹。可见范围的口径见
+ * [FontStore.scanDeviceFontFiles]：无存储权限时实际只有本应用下载到 TokiFonts 的字体。
+ */
+@Composable
+fun DeviceFontFilesScreen(vm: FontsViewModel, padding: PaddingValues) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { vm.refreshDeviceFontFiles() }
+    val files = vm.deviceFontFiles
+    LazyColumn(
+        Modifier.fillMaxSize().contentEdgeFade(),
+        contentPadding = padding.asPagePadding(),
+        verticalArrangement = Arrangement.spacedBy(TokiSpacing.lg),
+    ) {
+        item {
+            Text(
+                if (files.isEmpty()) "在下载目录里没有找到字体文件。" else "在下载目录里找到 ${files.size} 个字体文件。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        items(files, key = { it.uri.toString() }) { file ->
+            Surface(shape = TokiCardShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = TokiSpacing.xl, vertical = TokiSpacing.lg),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(file.name, style = MaterialTheme.typography.titleMedium)
+                        val folder = file.relativePath.trim('/')
+                        Text(
+                            if (folder == "Download") file.size.toSizeLabel() else "${file.size.toSizeLabel()} · $folder",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = { if (!openDeviceFontFileLocation(context, file)) vm.flash("没有可以打开位置的应用") }) { Text("打开") }
+                }
+            }
+        }
+    }
+}
+
+/**
  * 字体文件管理（设置 → 存储 → 字体文件管理）：只列已经下载到本机的字体文件，
  * 按套分组，每行一个文件，点删除就卸载这个文件（删本机文件，可重新下载）。
  */
@@ -412,7 +441,7 @@ fun FontFileManagerScreen(vm: FontsViewModel, padding: PaddingValues) {
     }.orEmpty()
     val total = groups.sumOf { it.second.size }
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().contentEdgeFade(),
         contentPadding = padding.asPagePadding(),
         verticalArrangement = Arrangement.spacedBy(TokiSpacing.lg),
     ) {

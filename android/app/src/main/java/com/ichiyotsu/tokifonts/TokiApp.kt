@@ -1,6 +1,6 @@
 package com.ichiyotsu.tokifonts
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -41,12 +41,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.CancellationException
 
 private val Pages = listOf(
     NavEntry("text_fields", "字体"),
@@ -92,12 +95,24 @@ fun TokiApp(vm: FontsViewModel, startTab: Int = -1) {
         snackbar.showSnackbar(text)
         vm.consumeMessage()
     }
-    BackHandler(enabled = vm.openFamilyId != null || vm.searchOpen || (vm.tab == 1 && vm.installPage != "fonts") || (vm.tab == 2 && vm.settingsPage != "main")) {
-        when {
-            vm.tab == 1 && vm.installPage != "fonts" -> vm.installPage = "fonts"
-            vm.tab == 2 && vm.settingsPage != "main" -> vm.settingsPage = "main"
-            vm.openFamilyId != null -> vm.openFamilyId = null
-            vm.searchOpen -> vm.searchOpen = false
+    // 预测性返回（Android 17）：手势进度驱动内容层缩放/淡出做预览反馈，
+    // 手势完成才真正执行原来的返回动作；取消则复位，导航状态与目的地不变。
+    // 不支持预测返回的系统上 PredictiveBackHandler 自动退化为普通返回。
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    PredictiveBackHandler(enabled = vm.openFamilyId != null || (vm.tab == 0 && vm.libraryFiltersOpen) || (vm.tab == 1 && vm.installSearchOpen && vm.installPage == "fonts") || (vm.tab == 1 && vm.installPage != "fonts") || (vm.tab == 2 && vm.settingsPage != "main")) { progress ->
+        try {
+            progress.collect { event -> backProgress = event.progress }
+            when {
+                vm.tab == 0 && vm.libraryFiltersOpen -> vm.libraryFiltersOpen = false
+                vm.tab == 1 && vm.installSearchOpen && vm.installPage == "fonts" -> { vm.installSearchOpen = false; vm.installSearchQuery = "" }
+                vm.tab == 1 && vm.installPage != "fonts" -> vm.installPage = "fonts"
+                vm.tab == 2 && vm.settingsPage != "main" -> vm.settingsPage = "main"
+                vm.openFamilyId != null -> vm.openFamilyId = null
+            }
+        } catch (e: CancellationException) {
+            // 手势取消：什么都不做，进度在 finally 里复位。
+        } finally {
+            backProgress = 0f
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -138,6 +153,7 @@ fun TokiApp(vm: FontsViewModel, startTab: Int = -1) {
             TokiAppContent(
                 vm, padding, haze, glass, barGlass, frostedChrome, snackbar, nav, wide,
                 actionIcon, actionLabel,
+                backProgress = backProgress,
                 onHeaderHeight = { topBarHeight = it },
             )
         }
@@ -158,27 +174,19 @@ private fun TokiAppContent(
     wide: Boolean,
     actionIcon: String,
     actionLabel: String,
+    backProgress: Float,
     onHeaderHeight: (Dp) -> Unit,
 ) {
     val motion = MaterialTheme.motionScheme
-    // 遮罩的点击源：必须无条件 remember，不能放在 if (drawerOpen) 里。
+    // 遮罩的点击源：必须无条件 remember，不能放在条件分支里。
     val scrimInteraction = remember { MutableInteractionSource() }
-    // 左边栏：只有字体列表页能打开（详情页、安装页、设置页没有入口），
-    // TokiNote 式悬浮浮板（见下面的 AnimatedVisibility），不贴边；
-    // 返回键先关抽屉。
-    var drawerOpen by remember { mutableStateOf(false) }
+    // 字体页左边栏已按用户要求整体删除（大分类切换进了字体页的筛选面板，
+    // 从左侧滑出）；左侧浮板有搜索、筛选两块，都在骨架这一层渲染（见底部）。
     val onLibraryList = vm.tab == 0 && vm.openFamilyId == null
-    BackHandler(enabled = drawerOpen) { drawerOpen = false }
     // 顶栏右端的一键下载：像 TokiMusic 的头像一样单独一个贴右（48dp 独立圆钮），
     // 常驻显示（没有待下载时点它提示已下完）。
     val bulkPending = rememberBulkPending(vm)
     var bulkConfirm by remember { mutableStateOf(false) }
-    val headerMenu: (() -> Unit)? = if (onLibraryList) {
-        // 分类抽屉与搜索面板共用左侧浮板，两者互斥：开抽屉先关搜索。
-        { vm.searchOpen = false; drawerOpen = true }
-    } else {
-        null
-    }
     // 进行中的下载（排队 / 下载中，含一键下载带起来的）：顶栏右端单独显示一颗
     // 「下载中」钮（与一键下载同一头像式落位），点它直达那个字体所属的详情页。
     // 下载状态在 ViewModel 的 downloads 里，关掉下载面板、切到别的页面都不会丢，
@@ -216,6 +224,37 @@ private fun TokiAppContent(
                 )
             }
         }
+        // 安装页主页：顶栏右端单独一颗搜索钮（与一键下载同款落位），点它展开页内
+        // 搜索框，跨全部工具搜机型 / 构建号 / 系统版本，点结果跳对应工具的机型页。
+        vm.tab == 1 && vm.installPage == "fonts" -> {
+            {
+                TokiHeaderAvatarButton(
+                    icon = "search",
+                    label = "搜索",
+                    backdropBlur = vm.backdropBlur,
+                    hazeState = haze,
+                    onClick = {
+                        vm.installSearchOpen = !vm.installSearchOpen
+                        if (!vm.installSearchOpen) vm.installSearchQuery = ""
+                    },
+                )
+            }
+        }
+        // 机型支持页：顶栏右端是「显示机型」开关——开时纯型号代码标题换成营销名，
+        // 数据是构建时写死的映射表，不走网络。按钮用与返回键同一颗 56dp 玻璃 chip
+        // （TokiCircleIconChip，与 TokiScrollBackChip 同尺寸，用户要求两者一样大），
+        // 不用 48dp 的头像式圆钮。
+        vm.tab == 1 && vm.installPage.startsWith("models:") -> {
+            {
+                TokiCircleIconChip(
+                    icon = "smartphone",
+                    label = "显示机型",
+                    backdropBlur = vm.backdropBlur,
+                    hazeState = haze,
+                    onClick = { vm.modelNamesShown = !vm.modelNamesShown },
+                )
+            }
+        }
         else -> null
     }
     val headerTitle: String = when {
@@ -225,8 +264,10 @@ private fun TokiAppContent(
             InstallerTools.firstOrNull { it.id == vm.installPage.removePrefix("releases:") }?.name ?: "版本"
         vm.tab == 1 && vm.installPage.startsWith("models:") ->
             InstallerTools.firstOrNull { it.id == vm.installPage.removePrefix("models:") }?.name ?: "机型支持"
+        vm.tab == 1 && vm.installPage == "autoconfig" -> "自动配置"
         vm.tab == 1 -> "安装"
         vm.tab == 2 && vm.settingsPage == "files" -> "字体文件"
+        vm.tab == 2 && vm.settingsPage == "devicefonts" -> "设备字体文件"
         vm.tab == 2 && vm.settingsPage == "general" -> "通用"
         vm.tab == 2 && vm.settingsPage == "storage" -> "存储"
         vm.tab == 2 && vm.settingsPage == "about" -> "关于"
@@ -247,8 +288,10 @@ private fun TokiAppContent(
         vm.tab == 0 -> "library"
         vm.tab == 1 && vm.installPage.startsWith("releases:") -> vm.installPage
         vm.tab == 1 && vm.installPage.startsWith("models:") -> vm.installPage
+        vm.tab == 1 && vm.installPage == "autoconfig" -> "autoconfig"
         vm.tab == 1 -> "install"
         vm.tab == 2 && vm.settingsPage == "files" -> "settings-files"
+        vm.tab == 2 && vm.settingsPage == "devicefonts" -> "settings-devicefonts"
         vm.tab == 2 && vm.settingsPage == "general" -> "settings-general"
         vm.tab == 2 && vm.settingsPage == "storage" -> "settings-storage"
         vm.tab == 2 && vm.settingsPage == "about" -> "settings-about"
@@ -265,6 +308,14 @@ private fun TokiAppContent(
             },
             modifier = Modifier
                 .fillMaxSize()
+                // 预测性返回手势进行中：当前页随进度轻微缩小并淡出，作为返回预览反馈；
+                // 进度复位（完成/取消）后变换自动归零，不影响页面切换动画与滚动位置。
+                .graphicsLayer {
+                    val p = backProgress.coerceIn(0f, 1f)
+                    scaleX = 1f - 0.05f * p
+                    scaleY = 1f - 0.05f * p
+                    alpha = 1f - 0.25f * p
+                }
                 .hazeSource(haze)
                 .background(tokiPageBackground()),
             label = "page",
@@ -297,8 +348,10 @@ private fun TokiAppContent(
                 key == "library" -> LibraryScreen(vm, padding)
                 key.startsWith("releases:") -> InstallToolReleases(vm, key.removePrefix("releases:"), padding)
                 key.startsWith("models:") -> InstallToolModels(vm, key.removePrefix("models:"), padding)
+                key == "autoconfig" -> InstallAutoConfigScreen(vm, padding)
                 key == "install" -> InstallResourcesScreen(vm, padding)
                 key == "settings-files" -> FontFileManagerScreen(vm, padding)
+                key == "settings-devicefonts" -> DeviceFontFilesScreen(vm, padding)
                 key == "settings-general" -> SettingsGeneralScreen(vm, padding)
                 key == "settings-storage" -> SettingsStorageScreen(vm, padding)
                 key == "settings-about" -> SettingsAboutScreen(vm, padding)
@@ -312,22 +365,33 @@ private fun TokiAppContent(
             backdropBlur = vm.backdropBlur,
             hazeState = haze,
             modifier = Modifier.align(Alignment.TopCenter).padding(start = if (wide) 96.dp else 0.dp),
-            onMenuClick = headerMenu,
             trailing = headerTrailing,
         )
+        // 字体页悬浮工具区（筛选 / 计数 / 视图切换药丸）：与筛选面板同理渲染在
+        // 骨架层、内容根（hazeSource）之外——内容源采样的消费方必须站在被采样
+        // 内容之外。旧实现长在 LibraryScreen 页里、改用窗口背景采样，采到的是
+        // 列表之下的窗口底色，药丸在真机上读作实心深色胶囊（用户截图）；搬到
+        // 这里后用 TokiScrollChipBackdrop 采样身下滚动的列表本身。筛选面板与
+        // 搜索面板在本 Box 里画得更晚，仍压在工具区之上。
+        if (onLibraryList) {
+            vm.catalog?.let {
+                LibraryFloatingToolbar(vm, padding, Modifier.align(Alignment.TopStart))
+            }
+        }
         val select = { index: Int ->
             vm.tab = index
             vm.openFamilyId = null
             vm.installPage = "fonts"
             vm.settingsPage = "main"
-            // 搜索框属于字体页：切走就关掉，否则返回键会关一个看不见的搜索框。
-            vm.searchOpen = false
+            vm.libraryFiltersOpen = false
+            vm.installSearchOpen = false
+            vm.installSearchQuery = ""
         }
         val act = {
             when (vm.tab) {
                 0 -> {
-                    drawerOpen = false
-                    vm.searchOpen = !vm.searchOpen
+                    // 首页搜索已下线（用户定）：图标保留原位，点击只提示改用筛选。
+                    vm.flash("暂不可用。请使用筛选功能")
                 }
                 // 教程模块已删除：安装页的独立按钮保留原位，点击只提示重制中。
                 1 -> vm.flash("教程功能正在重制中")
@@ -340,29 +404,15 @@ private fun TokiAppContent(
             ExpressiveBottomBar(Pages, vm.tab, select, actionIcon, actionLabel, act, glass, barGlass, !frostedChrome, Modifier.align(Alignment.BottomCenter))
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (wide) 24.dp else nav + BottomBarHeight + 16.dp))
-        UpdateDialog(vm)
+        // 更新提醒（TokiMusic 机制）：检查在 ViewModel，弹窗与下载状态归 UpdatePrompt。
+        vm.updateOffer?.let { release ->
+            UpdatePrompt(release, BuildConfig.VERSION_NAME, onDismiss = vm::dismissUpdate)
+        }
         if (bulkConfirm) {
             BulkDownloadDialog(
                 pending = bulkPending,
                 onConfirm = { bulkConfirm = false; vm.startBulkDownload() },
                 onDismiss = { bulkConfirm = false },
-            )
-        }
-        // 左侧浮板（分类抽屉与搜索面板共用同一块）：TokiNote 式悬浮模糊浮板，
-        // 28dp 全圆角，与顶栏标题、悬浮底栏同一套玻璃（TokiScrollChipBackdrop）。
-        // 左、下边距 16dp（宽屏时左边距在导航轨之外再加 16dp）；顶边不再贴
-        // 屏幕顶（旧写法 top=16dp 会盖住状态栏），改为与顶栏标题胶囊的顶边
-        // 持平：顶栏行 = 状态栏 inset + 64dp，56dp 的胶囊在行内居中，胶囊顶
-        // = 状态栏 inset + 4dp。两块面板互斥，点遮罩或返回键关闭。
-        val searchPanelOpen = vm.searchOpen && onLibraryList
-        if (drawerOpen || searchPanelOpen) {
-            Box(
-                Modifier.fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.32f))
-                    .clickable(interactionSource = scrimInteraction, indication = null) {
-                        drawerOpen = false
-                        vm.searchOpen = false
-                    },
             )
         }
         val panelDensity = LocalDensity.current
@@ -373,26 +423,26 @@ private fun TokiAppContent(
                 top = statusBarTop + 4.dp,
                 bottom = 16.dp,
             )
-        AnimatedVisibility(
-            visible = drawerOpen,
-            enter = fadeIn(motion.defaultEffectsSpec()) +
-                slideInHorizontally(motion.defaultSpatialSpec()) { -it },
-            exit = fadeOut(motion.defaultEffectsSpec()) +
-                slideOutHorizontally(motion.defaultSpatialSpec()) { -it },
-            modifier = panelModifier,
-        ) {
-            Box(Modifier.width(300.dp).fillMaxHeight()) {
-                TokiScrollChipBackdrop(
-                    shape = RoundedCornerShape(28.dp),
-                    backdropBlur = vm.backdropBlur,
-                    hazeState = haze,
-                    modifier = Modifier.matchParentSize(),
-                )
-                LibraryDrawerContent(vm, onClose = { drawerOpen = false })
-            }
+        // 左侧浮板（筛选面板）：落位、几何、玻璃背板如下
+        //（TokiScrollChipBackdrop，顶栏标题胶囊同配方）。它必须画在这一层
+        //（内容根 hazeSource 之外）：最初它画在 LibraryScreen 内部，即被采样
+        // 内容的里面，内容源采样被自我压制，真机上磨砂不生效、只剩一层半
+        // 透明色（TokiLearn 踩过的同一个坑）。几何与原页内版本一字不变：
+        // 300dp 宽、满高、左边距 16dp（宽屏在导航轨之外）、顶边与标题胶囊
+        // 顶边持平、底边距 16dp；遮罩与滑入/淡入动画也照旧。开关状态在
+        // ViewModel（libraryFiltersOpen），返回键在骨架的预测性返回里关。
+        val filtersPanelOpen = vm.libraryFiltersOpen && onLibraryList
+        if (filtersPanelOpen) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.32f))
+                    .clickable(interactionSource = scrimInteraction, indication = null) {
+                        vm.libraryFiltersOpen = false
+                    },
+            )
         }
         AnimatedVisibility(
-            visible = searchPanelOpen,
+            visible = filtersPanelOpen,
             enter = fadeIn(motion.defaultEffectsSpec()) +
                 slideInHorizontally(motion.defaultSpatialSpec()) { -it },
             exit = fadeOut(motion.defaultEffectsSpec()) +
@@ -406,7 +456,11 @@ private fun TokiAppContent(
                     hazeState = haze,
                     modifier = Modifier.matchParentSize(),
                 )
-                LibrarySearchPanel(vm, onClose = { vm.searchOpen = false })
+                LibraryFiltersPanel(
+                    vm,
+                    vm.catalog?.sections?.filter { vm.groupId == "all" || it.group == vm.groupId } ?: emptyList(),
+                    onDismiss = { vm.libraryFiltersOpen = false },
+                )
             }
         }
     }

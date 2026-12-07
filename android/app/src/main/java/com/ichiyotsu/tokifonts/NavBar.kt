@@ -86,10 +86,13 @@ fun Modifier.pressScale(
 fun TokiLongPressLabel(
     label: String,
     modifier: Modifier = Modifier,
+    below: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+            if (below) TooltipAnchorPosition.Below else TooltipAnchorPosition.Above,
+        ),
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
         modifier = modifier,

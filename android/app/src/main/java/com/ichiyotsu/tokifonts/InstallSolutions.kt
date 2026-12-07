@@ -30,8 +30,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 
-/** 安装页工具的分组：Root工具是取得权限的链路，安装器是真正把字体写进系统的应用。 */
-enum class ToolCategory { RootTool, Installer }
+/** 安装页工具的分组：前置工具是链路的前置（Shizuku 与 KernelSU 管理器），临时Root 是取得权限的链路，安装器是真正把字体写进系统的应用。 */
+enum class ToolCategory { Prerequisite, RootTool, Installer }
 
 // 注意：这个类必须是 public（不能是 internal），因为 FontsViewModel.loadToolReleases
 // 是 public 函数，参数里用了它；Kotlin 不允许 public 函数暴露 internal 类型。
@@ -45,7 +45,7 @@ data class InstallerTool(
     val officialUrl: String,
     /** 读 Release 用的仓库（owner/repo），安装页的“查看版本”按它取最近 5 个版本。 */
     val repo: String,
-    /** 安装页分组（Root工具 / 安装器）。 */
+    /** 安装页分组（前置工具 / 临时Root / 安装器）。 */
     val category: ToolCategory,
     val steps: List<String>,
     val caution: String,
@@ -54,7 +54,7 @@ data class InstallerTool(
 internal val InstallerTools = listOf(
     InstallerTool(
         id = "shizuku",
-        category = ToolCategory.RootTool,
+        category = ToolCategory.Prerequisite,
         name = "Shizuku",
         summary = "Shizuku 是一款开源工具，让普通应用无需 root 也能以 ADB（shell）权限调用系统接口，运行速度比反复执行 shell 命令更快。字体安装类应用通过 Shizuku 获得写入系统字体目录所需的权限，从而在不 root 的手机上安装字体。应用每次使用 Shizuku 权限都需要经过用户授权，只能在 Shizuku 里逐个应用开启。",
         downloadLabel = "打开 Releases",
@@ -75,7 +75,7 @@ internal val InstallerTools = listOf(
     InstallerTool(
         id = "rootmygalaxy",
         category = ToolCategory.RootTool,
-        name = "rootmygalaxy",
+        name = "RootMyGalaxy",
         summary = "仓库名是 Root My Galaxy。它是支持列表里的三星机型上的 KernelSU 安装器，同样不是字体应用本身。",
         downloadLabel = "打开 Releases",
         downloadUrl = "https://github.com/BuSung-dev/Root-My-Galaxy/releases",
@@ -89,6 +89,45 @@ internal val InstallerTools = listOf(
             "然后用 tokifonts 下载的字体，在 SamFonts 或 zFont 里安装。",
         ),
         caution = "这是改内核权限的工具，有变砖和保修风险。不要按照来源不明的帖子去改命令。以这个仓库的 README 为准。",
+    ),
+    InstallerTool(
+        id = "rootmygalaxy-next",
+        category = ToolCategory.RootTool,
+        name = "RootMyGalaxyNext",
+        summary = "Root My Galaxy 的独立分支（作者 rushiranpise），包名 dev.rushiranpise.rmgnext，可与原版并存。它保留原版的设备 feed 与载荷契约，载荷目录维护在它自己的 Root-My-Galaxy-Payloads 仓库；除 KernelSU 外还多了 KernelSU-Next、ReSukiSU（BakaSU）与 KernelSU-Next+SUSFS 载荷口味，另有 Dirty Frag（CVE-2026-43284）第二条 root 路径、无线 ADB 配对与开机启动 Shizuku。它不是字体应用。",
+        downloadLabel = "打开 Releases",
+        downloadUrl = "https://github.com/rushiranpise/Root-My-Galaxy-Next/releases",
+        officialLabel = "GitHub 仓库",
+        officialUrl = "https://github.com/rushiranpise/Root-My-Galaxy-Next",
+        repo = "rushiranpise/Root-My-Galaxy-Next",
+        steps = listOf(
+            "先确认机型和内核在覆盖范围内：在「机型支持」里核对——应用按机型列表加三段式内核版本（如 6.6.98）选载荷，能对上完整内核 release 的是精确匹配，只对上三段版本号的次一等。对不上就不要试。",
+            "点上面的「打开 Releases」，安装它发布的 RootMyGalaxyNext APK。它有自己的包名，和原版 Root My Galaxy 并存，设置、历史与授权互不相通。",
+            "打开应用，在载荷面板里选口味（KernelSU / KernelSU-Next / ReSukiSU / KernelSU-Next+SUSFS）；不在 feed 列表里的手机还可以走面板下方的 Dirty Frag 链，那条链不需要先装任何东西。",
+            "按应用提示准备 shell 通道（机内 Shizuku 或无线 ADB 配对），选一种跑完整个流程。",
+            "字体仍然要交给 SamFonts 或 zFont 这类安装器安装，RootMyGalaxyNext 本身不装字体。",
+        ),
+        caution = "这是改内核权限的工具，有变砖和保修风险。feed 里带 (test) 标记的是测试口味载荷，稳定性以项目自己的说明为准。不要按照来源不明的帖子去改命令。以这个仓库的 README 为准。",
+    ),
+    InstallerTool(
+        id = "rootmygalaxy-ultra",
+        category = ToolCategory.RootTool,
+        name = "RootMyGalaxyUltra",
+        summary = "Root-My-Galaxy-Next 的再分支（作者 xorpix），只面向 Galaxy S26 Ultra（代号 m3q）：临时 root，完整重启后失效。两条路线：SM-S948B 的 AZHL 固件走 M3Q/GhostLock 精确载荷（需要 Shizuku），其他 S26 Ultra 地区/运营商版本走 DirtyFrag 按内核家族自动匹配，不需要 Shizuku、没有固件白名单。后端有 KernelSU、KernelSU-Next、BakaSU、KowSU 四种口味，另带 SusFS 模块。它不是字体应用。",
+        downloadLabel = "打开 Releases",
+        downloadUrl = "https://github.com/xorpix/Root-My-Galaxy-Ultra/releases",
+        officialLabel = "GitHub 仓库",
+        officialUrl = "https://github.com/xorpix/Root-My-Galaxy-Ultra",
+        repo = "xorpix/Root-My-Galaxy-Ultra",
+        steps = listOf(
+            "先确认设备符合支持要求：Galaxy S26 Ultra（m3q）、arm64、4 KB 页、Android API 36 或更高、内核是 android16 / Linux 6.12 GKI 家族。已记录的固件在「机型支持」里核对。",
+            "点上面的「打开 Releases」，安装它发布的 RootMyGalaxyUltra APK 并打开，在 Home 核对显示的机型与内核。",
+            "在 Settings → Root Management → KernelSU flavour 里选后端（KernelSU / KernelSU-Next / BakaSU / KowSU）。一次开机只用一个后端，换后端要先完整重启。",
+            "按固件走对应路线：SM-S948B 的 AZHL 固件从完整重启开始，用无线调试启动 Shizuku（以 shell 身份运行）并授权，再从 Home 开始运行，开机满 3 分钟后载荷才会启动；其他变种走 DirtyFrag，从完整重启开始、直接从 Home 运行，不需要 Shizuku。",
+            "等结果出来，在对应管理器里确认后端在工作，并按提示给 Root My Galaxy Ultra 授超级用户权限。完整重启后 root 失效，要再跑一遍；失败或超时后也要完整重启再试。",
+            "字体仍然要交给 SamFonts 或 zFont 这类安装器安装，RootMyGalaxyUltra 本身不装字体。",
+        ),
+        caution = "root 尝试可能让手机卡死或重启。每次都从完整重启开始，失败或结果不确定后也要完整重启再试，并先备份重要数据。应用能识别某个地区版本不等于在那台机器上实测过，未经实测的组合以项目文档的验证说明为准。",
     ),
     InstallerTool(
         id = "root-my-s24",
@@ -127,24 +166,97 @@ internal val InstallerTools = listOf(
         caution = "这是利用内核漏洞的临时 root 引擎，可能变砖、影响 Knox 或丢失数据，重启后也可能失效。本页不写利用细节。只在你自己的设备上、读完官方说明后再决定。",
     ),
     InstallerTool(
+        id = "time-my-galaxy",
+        category = ToolCategory.RootTool,
+        name = "Time-My-Galaxy",
+        summary = "Time-My-Galaxy 是 CVE-2026-98260 timerfd 漏洞的利用工具加 Shizuku 启动器：通过 Shizuku 以 shell 用户身份运行，加载 KernelSU 3.2.5 或 KernelSU-Next 3.4.2。载荷不打包在应用里，按当前固件的 PDA 构建号（ro.build.version.incremental）在线下载签名包；需要 Android 12 或更高版本。它不是字体应用。",
+        downloadLabel = "打开 Releases",
+        downloadUrl = "https://github.com/MocLG/Time-My-Galaxy/releases",
+        officialLabel = "GitHub 仓库",
+        officialUrl = "https://github.com/MocLG/Time-My-Galaxy",
+        repo = "MocLG/Time-My-Galaxy",
+        steps = listOf(
+            "先确认固件在覆盖范围内：在「机型支持」里核对你的 PDA 构建号在它的支持列表里，对不上就不要用。首次运行需要联网，应用会下载当前构建的签名载荷包并留作离线使用。",
+            "启动 Shizuku，并让它以 shell 用户身份运行。",
+            "打开 Time-My-Galaxy，批准自动弹出的 Shizuku 授权提示。",
+            "点「Run exploit」：应用把签名载荷放入 /data/local/tmp/wr 并植入，期间让手机静置 10–60 秒。",
+            "等到显示 done，应用会给出 Root checks（root、ksud、模块、管理器）的结果。每次开机只能植入一次，要再跑必须真正重启一次，软重启不算。",
+            "字体仍然要交给 SamFonts 或 zFont 这类安装器安装，Time-My-Galaxy 本身不装字体。",
+        ),
+        caution = "这是内核漏洞利用：植入失败可能留下失效的定时器队列状态并触发内核 panic——panic 本身无害，设备会自动重启且不写存储。只在你自己的、能用强制重启（电源键 + 音量下约 10 秒）恢复的设备上用。植入成功后进程会驻留，不要强杀，清理只能靠重启。",
+    ),
+    InstallerTool(
+        id = "ghostsam",
+        category = ToolCategory.RootTool,
+        name = "GhostSam",
+        summary = "GhostSam 是三星 Galaxy S22 / S26 / Z Fold8 的内核提权工具包，临时 root 到重启为止，配套的管理器应用通过 ADB 驱动整个流程。两条安装路径：按 KMI 匹配的 dirtyfrag 链（CVE-2026-43284，项目推荐，无竞态）和按机型系列匹配的 Ghostlock 竞态链（CVE-2026-43499）；需要 Android 12 或更高版本、内核 5.10–6.18。它不是字体应用。",
+        downloadLabel = "打开 Releases",
+        downloadUrl = "https://github.com/MocLG/GhostSam/releases",
+        officialLabel = "GitHub 仓库",
+        officialUrl = "https://github.com/MocLG/GhostSam",
+        repo = "MocLG/GhostSam",
+        steps = listOf(
+            "先确认设备在覆盖范围内：在「机型支持」里核对你的机型系列或内核 KMI。固件按内核基线匹配，未知的组合会直接拒绝运行，不会尝试写内核。",
+            "在支持的设备上安装它的 APK，开启 USB 调试并通过 ADB 连接——管理器应用通过 ADB 驱动整个流程。",
+            "在应用里选安装路径：dirtyfrag（推荐）一次运行即部署 KernelSU 内核模块并直接晚加载，没有竞态要赢；Ghostlock 链是所选系列的竞态利用，运行中设备会重启，重启后由应用完成 KernelSU 的晚加载。",
+            "root 只保留到下一次重启，重启后要重新跑一遍链路。",
+            "字体仍然要交给 SamFonts 或 zFont 这类安装器安装，GhostSam 本身不装字体。",
+        ),
+        caution = "项目声明仅供安全研究与教育，只用于你自己拥有并控制的设备。运行 Ghostlock 链会重启设备，会话期间 SELinux 可能被置为 permissive，强行套用错误的内核基线可能永久变砖。操作前请读完项目 README 的免责声明。",
+    ),
+    InstallerTool(
+        id = "dirtyfrag",
+        category = ToolCategory.RootTool,
+        name = "DirtyFrag",
+        summary = "DirtyFrag 是 diabl0w/DFRoot 的分支（作者 mitschud），用 CVE-2026-43284 的页缓存写原语给三星设备临时 root：One UI 风格界面，不需要解锁 bootloader、不需要 Shizuku，root 只保留到重启。1.10 起它不再自带 ksud，而是从所选 SU 管理器的 libksud.so 取，所以管理器必须自带这个库。仓库预置了 8 个按 KMI 区分的内核模块。它不是字体应用。",
+        downloadLabel = "打开 Releases",
+        downloadUrl = "https://github.com/mitschud/DirtyFrag/releases",
+        officialLabel = "GitHub 仓库",
+        officialUrl = "https://github.com/mitschud/DirtyFrag",
+        repo = "mitschud/DirtyFrag",
+        steps = listOf(
+            "先装一个自带 libksud.so 的 SU 管理器：三星设备必须用 diabl0w 的 KernelSU；其他设备可用 KernelSU、KernelSU-Next、KowSU 或 BakaSU。管理器不带这个库就拿不到 root。",
+            "点上面的「打开 Releases」，安装 DirtyFrag 的 APK。",
+            "打开 DirtyFrag，在 SU Manager 卡里选好刚才装的管理器，点 Run exploit，等它跑完（运行窗口约 70 秒，不要因为进度慢就重复点）。",
+            "root 是临时的：重启后内核模块和 su 都消失，手机回到未 root 状态，要再 root 重新跑一遍。重装 DirtyFrag 后应用 UID 会变，要在管理器里重新授权。",
+            "字体仍然要交给 SamFonts 或 zFont 这类安装器安装，DirtyFrag 本身不装字体。",
+        ),
+        caution = "能不能用取决于设备的内核与安全补丁：内核太新、厂商回移了官方修复、或撞上已知的意外缓解（常见于 6.1 内核）都会直接失败，没有绕法。操作前请读完项目 README。",
+    ),
+    InstallerTool(
+        id = "galaxycrash",
+        category = ToolCategory.RootTool,
+        name = "GalaxyCrash",
+        summary = "GalaxyCrash 是 DirtyFrag 的稳定性分支（作者 RemiPelloux），同样用 CVE-2026-43284 给三星 Galaxy 临时 root，重启即消失。它在真机上修了上游两个缺陷：全新安装 KernelSU 时把模块设为 Disabled 会让运行中途中止、还留下 SELinux permissive；以及失败的运行会被误判成已 root——现在要 /dev/df 与 /dev/dfm6 两个标记齐全才算成功。作者只在一台 Galaxy S26 Ultra 的一个构建上验证过。它不是字体应用。",
+        downloadLabel = "打开 Releases",
+        downloadUrl = "https://github.com/RemiPelloux/GalaxyCrash/releases",
+        officialLabel = "GitHub 仓库",
+        officialUrl = "https://github.com/RemiPelloux/GalaxyCrash",
+        repo = "RemiPelloux/GalaxyCrash",
+        steps = listOf(
+            "先装 SU 管理器，再装 GalaxyCrash：三星设备必须用 diabl0w 的 KernelSU，其他设备可用官方 KernelSU；管理器要自带 libksud.so。设备要求 64 位 ARM（arm64-v8a）、Android 12–17，Shizuku 不需要。",
+            "点上面的「打开 Releases」，安装 GalaxyCrash 的 APK。",
+            "打开 GalaxyCrash，点 SU Manager 卡，选好刚才装的管理器。",
+            "点 Run，它会问两次确认（这是设计，不是 bug）。看日志，成功以「bootstrap: starting SU daemon」结束，状态变 Rooted，管理器里能看到模块上线。",
+            "撤销就是重启；要长期不用直接卸载应用。字体仍然要交给 SamFonts 或 zFont 这类安装器安装，GalaxyCrash 本身不装字体。",
+        ),
+        caution = "这是提权工具：运行失败可能留下 SELinux permissive、可能 bootloop、可能触发 Knox。作者只在 Galaxy S26 Ultra（SM-S948B、构建 S948BXXU4BZI6、2026 年 9 月补丁）上验证过，其他设备和构建都没有实测保证。只在你自己的设备上、读完项目说明后再决定。",
+    ),
+    InstallerTool(
         id = "kernelsu",
-        category = ToolCategory.Installer,
+        category = ToolCategory.Prerequisite,
         name = "KernelSU",
-        summary = "KernelSU 是一款开源 root 方案，root 权限由 Linux 内核本身直接授予，不修改系统分区、不依赖传统的 su 文件。它只支持 GKI（通用内核映像）设备，即出厂搭载 Android 12、内核 5.10 及以上版本的大多数机型；配套的 KernelSU Manager 应用负责安装、授权管理和模块管理。获得 root 后，字体安装应用可以直接向系统字体目录写入字体文件。",
+        summary = "KernelSU 是内核级 root 管理器：这里只装它的管理器 APK，root 本身由「临时Root」板块的工具取得，之后在管理器里给字体应用授权。",
         downloadLabel = "打开 Releases",
         downloadUrl = "https://github.com/tiann/KernelSU/releases/latest",
         officialLabel = "官方网站",
         officialUrl = "https://kernelsu.org/",
         repo = "tiann/KernelSU",
         steps = listOf(
-            "确认设备支持：从 GitHub 仓库 tiann/KernelSU 的 Releases 下载并安装 KernelSU Manager，打开后查看状态——显示「不支持」表示设备不在官方支持范围，显示「未安装」表示可以继续安装。",
-            "解锁 Bootloader 并备份：按官方文档先解锁 Bootloader（解锁通常会清空手机数据，请先备份），并备份好原厂的 boot.img（Android 13 及以上出厂机型备份 init_boot.img），以便出问题时恢复。",
-            "打补丁并刷入（当前官方推荐 LKM 模式）：在 Manager 右上角点安装图标，选择「选择文件」，选取原厂镜像文件，Manager 会自动打入与设备 KMI 匹配的模块；然后用 fastboot 把打好补丁的镜像刷回同一分区并重启。已 root 的设备可直接用「直接安装」。",
-            "验证安装：重启后打开 Manager，确认显示「已安装」及内核版本；自 v3.0 起官方只提供 LKM 模式，不再发布可直接刷入的 GKI 内核镜像。",
-            "授权字体应用：打开字体安装应用（如 SamFonts / zFont）并执行安装字体操作，首次会弹出 KernelSU 的 root 授权请求，点「允许」后即可安装；也可在 Manager 的「超级用户」页中查看和管理已授权的应用。",
-            "按需精细控制：如需限制某个应用的 root 权限范围，可在 Manager 的「应用配置（App Profile）」中为其单独设置 UID、用户组、Linux capabilities 与 SELinux 上下文。",
+            "点上面的「打开 Releases」，下载并安装 KernelSU 管理器 APK。",
+            "用「临时Root」板块的工具取得 root，回到管理器确认状态正常，再给 SamFonts / zFont 这类字体应用授权。",
         ),
-        caution = "解锁 Bootloader 会清空数据、刷入与设备 KMI 或安全补丁级别不匹配的镜像可能导致无法开机，且部分银行、支付类应用可能无法在已 root 的设备上正常使用，操作前请务必备份并确认镜像与机型完全对应。",
+        caution = "只从官方仓库下载管理器，来路不明的 APK 不要装。",
     ),
     InstallerTool(
         id = "samfonts",
@@ -163,22 +275,6 @@ internal val InstallerTools = listOf(
             "选中字体并安装。然后到系统设置的显示、字体大小和样式里切换。",
         ),
         caution = "只在部分三星 One UI 上有效。系统更新可能让这种方法失效。不要给不认识的字体包超出需要的权限。",
-    ),
-    InstallerTool(
-        id = "samfonts-pro",
-        category = ToolCategory.Installer,
-        name = "SamFonts Pro",
-        summary = "和 SamFonts 同一个 GitHub 仓库里的另一份安装包，文件名以 SamFontsPro 开头。没有单独的官网。步骤和 SamFonts 相同，多出来的功能以应用里的说明为准。",
-        downloadLabel = "下载 Pro 安装包",
-        downloadUrl = "https://github.com/fahadalijaved/SamFonts/releases/download/v4.3.3/SamFontsPro-4.3.3-universal.apk",
-        officialLabel = "同一个 GitHub 仓库",
-        officialUrl = "https://github.com/fahadalijaved/SamFonts",
-        repo = "fahadalijaved/SamFonts",
-        steps = listOf(
-            "点上面的「下载 Pro 安装包」，安装文件名带 SamFontsPro 的那一份，不要和普通版搞混。",
-            "之后的用法和 SamFonts 一样：从 tokifonts 导出字体文件，在 SamFonts Pro 里安装，再去系统字体设置里选用。",
-        ),
-        caution = "第三方网站上的「SamFonts Pro」安装包没有拿来当作官方来源。这里只用该仓库 Release 里的文件。",
     ),
     InstallerTool(
         id = "zfont",
@@ -254,10 +350,55 @@ fun fetchToolReleases(repo: String): List<ToolRelease> {
     }
 }
 
+/** zFont 的 Google Play 入口：包名经 Play 商店页核对（列表就是 zFont 3 - Emoji & Font Changer）。 */
+const val ZfontPlayUrl = "https://play.google.com/store/apps/details?id=com.htetznaing.zfont2"
+
+/** Play 版版本号：Play 商店页正文读不到版本字段，按用户给的 3.9.2.3 写；zFont 官网徽章写的是 v3.9.2.2，可能已过期。 */
+const val ZfontPlayVersion = "3.9.2.3"
+
+/**
+ * zFont/Host 里三个伴侣应用的介绍（按 Release 的 tag 键）：写进它们各自 Release 卡的文本栏，
+ * APK 下载照常保留。Zalaxy 是作者的三星桥应用；Zyper 是给小米的桥应用；Scamsung 是第三方进阶路线。
+ */
+val ZfontCompanionIntros: Map<String, String> = mapOf(
+    "Zalaxy" to "Zalaxy 是 zFont 作者做的三星专用桥应用：zFont 把字体打包好之后，由它走三星的字体通道装进 One UI。",
+    "Zyper" to "Zyper 是 zFont 作者给小米 HyperOS / MIUI 做的桥应用，防止自定义主题和字体被系统自动恢复成默认，与三星无关。",
+    "Scamsung" to "Scamsung 是开源第三方工具，借 Shizuku 或 root 把 zFont 打好的 FlipFont 包应用到 One UI，是普通方法失效后的进阶路线。",
+)
+
+/**
+ * 版本页的 Release 排序（纯函数）：只有 zFont 特殊——它自己的 Release（tag 为 zFont）
+ * 置顶，其余工具原样（API 返回的新到旧顺序）。
+ */
+fun arrangeToolReleases(toolId: String, releases: List<ToolRelease>): List<ToolRelease> =
+    if (toolId == "zfont") {
+        releases.filter { it.tag == "zFont" } + releases.filter { it.tag != "zFont" }
+    } else {
+        releases
+    }
+
+/** 伴侣应用的介绍：只有 zFont 的 Zalaxy / Zyper / Scamsung 三个 Release 有，其余返回 null。 */
+fun zfontCompanionIntro(toolId: String, release: ToolRelease): String? =
+    if (toolId == "zfont") ZfontCompanionIntros[release.tag] else null
+
+/**
+ * 版本页实际展示的资产（纯函数）：zFont 本体的 zfont_latest.apk 与
+ * zfont_v3.9.2.5-sideload-release.apk 是同一个包（大小同为 17,925,296 字节），
+ * 只保留带版本号的 3.9.2.5，前者不展示；其余原样。
+ */
+fun visibleToolReleaseAssets(toolId: String, release: ToolRelease): List<ToolReleaseAsset> =
+    if (toolId == "zfont" && release.tag == "zFont") {
+        release.assets.filter { it.name != "zfont_latest.apk" }
+    } else {
+        release.assets
+    }
+
 /**
  * 安装器工具的二级页面：读它仓库最近 5 个 Release。
  * 有 apk 文件的直接给下载按钮（点一下走系统下载）；
  * 没有 apk 的给打开版本页的入口，不猜文件名。
+ * zFont 例外：本体 Release 置顶并带 Google Play 入口、去掉与 3.9.2.5 重复的
+ * latest 包；Zalaxy / Zyper / Scamsung 三个伴侣 Release 的文本栏换成介绍，下载照常。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -278,7 +419,8 @@ fun InstallToolReleases(vm: FontsViewModel, id: String, padding: PaddingValues) 
     val error = vm.toolReleasesError[id]
     val releases = vm.toolReleases[id].orEmpty()
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().contentEdgeFade(),
+        state = vm.toolReleasesListState,
         contentPadding = padding.asPagePadding(),
         verticalArrangement = Arrangement.spacedBy(TokiSpacing.lg),
     ) {
@@ -311,22 +453,31 @@ fun InstallToolReleases(vm: FontsViewModel, id: String, padding: PaddingValues) 
                 Text("这个仓库最近没有发布版本。", style = MaterialTheme.typography.bodyMedium)
             }
         } else {
-            items(releases, key = { it.tag }) { release ->
+            items(arrangeToolReleases(id, releases), key = { it.tag }) { release ->
                 Surface(shape = TokiCardShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(TokiSpacing.xl), verticalArrangement = Arrangement.spacedBy(TokiSpacing.sm)) {
                         Text(release.tag, style = MaterialTheme.typography.titleLarge)
                         if (release.name.isNotBlank() && release.name != release.tag) {
                             Text(release.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        val apks = release.assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
-                        val others = release.assets.filter { !it.name.endsWith(".apk", ignoreCase = true) }
+                        // 伴侣应用（Zalaxy / Zyper / Scamsung）的文本栏放介绍，下载按钮照常保留。
+                        zfontCompanionIntro(id, release)?.let { intro ->
+                            Text(intro, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        val shownAssets = visibleToolReleaseAssets(id, release)
+                        val apks = shownAssets.filter { it.name.endsWith(".apk", ignoreCase = true) }
+                        val others = shownAssets.filter { !it.name.endsWith(".apk", ignoreCase = true) }
                         apks.forEach { asset ->
                             Button(onClick = { if (!openLink(context, asset.url)) vm.flash("没有可以打开链接的应用") }) { Text(asset.name) }
                         }
                         others.forEach { asset ->
                             OutlinedButton(onClick = { if (!openLink(context, asset.url)) vm.flash("没有可以打开链接的应用") }) { Text(asset.name) }
                         }
-                        if (release.assets.isEmpty()) {
+                        // zFont 本体卡（已置顶）旁边给 Google Play 版入口。
+                        if (id == "zfont" && release.tag == "zFont") {
+                            OutlinedButton(onClick = { if (!openLink(context, ZfontPlayUrl)) vm.flash("没有可以打开链接的应用") }) { Text("Google Play 版（v$ZfontPlayVersion）") }
+                        }
+                        if (shownAssets.isEmpty()) {
                             OutlinedButton(onClick = { if (!openLink(context, release.htmlUrl)) vm.flash("没有可以打开链接的应用") }) { Text("打开此版本") }
                         }
                     }
@@ -336,92 +487,761 @@ fun InstallToolReleases(vm: FontsViewModel, id: String, padding: PaddingValues) 
     }
 }
 
-/** 机型支持页的一行：标题是机型（营销名），正文是内核或固件信息。 */
-data class ToolModelEntry(val heading: String, val body: String)
+/** 机型支持页的一组：一个版本标签行（如「OneUI9」）加一行空格分隔的构建号；标签为空表示不显示版本行。 */
+data class ToolModelGroup(val label: String, val builds: String)
+
+/** 机型支持页的一行：一个机型一条，标题是机型名，标题下按版本从新到旧重复「版本行 + 构建行」。 */
+data class ToolModelEntry(val heading: String, val groups: List<ToolModelGroup>)
 
 /**
- * 各 Root 工具的机型/固件支持表，数据只来自项目设备列表文件，不外扩：
- * - rootmygalaxy：rmg-targets-v3.json 的 20 个 payload，标题取 displayName 在 " | " 之前的部分
- *   （同名时用 payloadId 里的构建号区分），正文是「内核 <版本> · <型号代码>」。
- * - root-my-s24：rms24-readme.md「三、支持设备」的两张表（已实测 + 已定标待验证，不含移植载荷表）。
- *   正文的推导规则：98260 引擎行或 readme 明确标注 One UI 9.0 的行写「OneUI 9.0 - <构建号后 4 位>」；
- *   readme 明确标注了其他 One UI 版本的行写「OneUI <版本> - <构建号后 4 位>」；其余行写完整固件构建号。
- *   一行覆盖两个构建号（如 EZJB / EZJD）时拆成一条一个构建号；S25 的 CZG1 一行三机型拆成三条。
+ * 各 Root 工具的机型/固件支持表，数据只来自项目设备列表文件，不外扩。
+ * 统一格式：一个机型一条，标题是机型名（地区/版本限定词留在标题里）；标题下按 OneUI 版本
+ * 从新到旧（9、8.5、8、7……）重复「版本行 + 构建行」：版本行写「OneUI<版本>」（无空格，
+ * 版本号照抄来源、去掉末尾的 .0），构建行是该版本下的构建号，空格分隔。来源没给 One UI
+ * 版本的构建排在最后：版本行写来源给的其他事实限定（如内核版本）；标识本身自带机型信息
+ * （如完整 PDA 构建号）时省略版本行，构建行直接列完整字符串。不编造 One UI 版本。
+ * - rootmygalaxy：rmg-targets-v3.json 的 20 个 payload，一条一个 payload，标题取 displayName 在
+ *   " | " 之前的部分（同名时用 payloadId 里的构建号区分）；来源只有内核版本与型号代码，
+ *   所以每条只有一组：版本行是「内核 <版本>」，构建行是型号代码（空格分隔）。
+ * - root-my-s24：rms24-readme.md「三、支持设备」的两张表（已实测 + 已定标待验证，不含移植载荷表），
+ *   按机型标题合并成一条，组按 One UI 版本从新到旧排。98260 引擎行或 readme 明确标注 One UI
+ *   版本的行，构建行用来源的构建号后 4 位短号；没标注的行排在最后、省略版本行，构建行写完整
+ *   固件构建号（Fold6 国行一行写的是共用 DZF2，照抄）。一行覆盖两个构建号（如 EZJB / EZJD）
+ *   时拆开并列；S25 的 CZG1 一行三机型拆成三条。
  * - samtimer：项目里没有 SamTimer 的独立机型表，以下三条只来自 rms24-readme.md 里关于 SamTimer 的
- *   引擎与 per-target 记载（公共 libtimer 载荷、targets/S9280ZCS6DZJ3、targets/S721BXXUEEZIF）。
+ *   引擎与 per-target 记载（公共 libtimer 载荷、targets/S9280ZCS6DZJ3、targets/S721BXXUEEZIF），
+ *   三条在来源里都标注 One UI 9.0。
+ * - time-my-galaxy：MocLG/Time-My-Galaxy 仓库 README「Supported builds」的 20 个构建与 payloads/
+ *   目录逐一核对无出入，按 profile.json 的 model 字段分组成一条一个型号；仓库不给 One UI
+ *   版本，按内核 release 分组（新到旧），版本行写「内核 <release>」（取 profile 的
+ *   kernel.version 开头版本号），构建行列完整 PDA 构建号；profile 的 verified 为 false 的
+ *   构建在构建号后标注「（未经实测验证）」。仓库只给型号代码、没有营销名，不写。
+ * - ghostsam：2026-12-07 复核后改用上游源码 SeriesTable.kt 的系列数据（s22 / s26 /
+ *   zf8 三个系列，各带 KMI、型号代码全集、构建号全集；上游注明 builds 仅作展示、
+ *   匹配为粗粒度，且不按 One UI 版本细分）：每系列一条，版本行写 KMI，第一组构建行
+ *   列型号代码、第二组列构建号，全量照录（旧版的「N 条基线 · M 个构建」汇总行已按
+ *   用户要求删除）；dirtyfrag 按 KMI 匹配单独一条，版本行是 KMI、构建行是状态
+ *   （Tested=已实测、Untested=未实测、Partial 按注脚写明仅 ≤6.1.71）。
+ * - rootmygalaxy-next：rushiranpise/Root-My-Galaxy-Payloads 的 support/targets-v3.json
+ *   （58 个载荷）。该 fork 的 README 明说保留原版的 device feed、载荷维护在这个 fork
+ *   仓库里，所以数据取自 fork 自己的 targets 文件而不是原版。同一设备目标的口味变体
+ *   （-ksun341 是 KernelSU-Next 3.4.1 (test)、-rsksu420 是 BakaSU 4.2.0-rc3 (test)、
+ *   -ksu330 等）合并成一条，其余规则与 rootmygalaxy 相同（标题取 displayName 在 " | "
+ *   之前的部分、同名用 payloadId 里的构建号区分、版本行「内核 <版本>」、构建行型号
+ *   代码）。S938U1 的两个专属目标按 feed 原样单列：6.6.98 的口味测试载荷一条；
+ *   S938U1UEUDDZJB 的 CVE-2026-98260 载荷一条，其内核是完整 release 串，版本行取
+ *   开头版本号 6.6.127（与 time-my-galaxy 同口径）。
+ * - rootmygalaxy-ultra：xorpix/Root-My-Galaxy-Ultra 的 README「Device and kernel
+ *   support」表与 docs/S26-ULTRA-SUPPORT.md。它按家族规则识别（SM-S948 地区后缀与
+ *   SC-53G/SCG37、m3q、API 36+、android16/6.12 内核），没有逐固件白名单：文档里
+ *   仅有的标了 One UI 版本的构建是 One UI 9.5 beta 的 ZZKN（issue #68 报告）与
+ *   ZZKU（XDA 社区报告），合成一组；AZHL 是 GhostLock 精确匹配的记录身份，单列
+ *   一组；BZIG、BZJA 是文档记录/维护者确认的构建，没给 One UI 版本，排最后省略
+ *   版本行；韩版 BZK1 的内核身份记录在支持文档里，版本行写其内核开头版本；其余
+ *   地区/运营商版本按家族规则单列一条，构建行写型号代码。
+ * - dirtyfrag：mitschud/DirtyFrag 仓库 app/src/main/jni/ko/ 里提交的 8 个预置模块
+ *   文件名，一条一组：版本行是 KMI，构建行是模块文件名。仓库没给逐 KMI 的实测
+ *   状态，不写。
+ * - galaxycrash：RemiPelloux/GalaxyCrash 的 README「Verified on」表（只有一台
+ *   Galaxy S26 Ultra 的一个构建：SM-S948B / S948BXXU4BZI6 / 内核
+ *   6.12.69-android16-6 / Android 17 / 2026-09-05 补丁，作者实测）加同仓库
+ *   app/src/main/jni/ko/ 的 8 个预置模块（与 DirtyFrag 同名同组）。不把家族规则
+ *   扩写成机型清单。
  */
 val ToolModelSupport: Map<String, List<ToolModelEntry>> = mapOf(
     "rootmygalaxy" to listOf(
-        ToolModelEntry("Galaxy S25 series", "内核 6.6.98 · SM-S9310、SM-S931B、SM-S931N、SM-S931Q、SM-S931U、SM-S931U1、SM-S931W、SM-S931Z、SC-51F、SCG31、SM-S936B、SM-S936N、SM-S936U、SM-S936U1、SM-S936W、SM-S937B、SM-S937N、SM-S937U、SM-S937U1、SM-S937W、SM-S9380、SM-S938B、SM-S938N、SM-S938Q、SM-S938U、SM-S938U1、SM-S938W、SM-S938Z、SC-52F、SCG32"),
-        ToolModelEntry("Galaxy S25+", "内核 6.6.98 · SM-S9360"),
-        ToolModelEntry("Galaxy S25 Edge", "内核 6.6.98 · SM-S9370"),
-        ToolModelEntry("Galaxy Z Fold 7", "内核 6.6.98 · SM-F966U、SM-F966U1"),
-        ToolModelEntry("Galaxy Z Fold 7 (SM-F966U BZG3)", "内核 6.6.98 · SM-F966U"),
-        ToolModelEntry("Galaxy Z Fold 7 (SM-F966B)", "内核 6.6.98 · SM-F966B"),
-        ToolModelEntry("Galaxy S24 Ultra", "内核 6.1.145 · SM-S928U1、SM-S928W"),
-        ToolModelEntry("Galaxy S24 Ultra (International)", "内核 6.1.145 · SM-S928B"),
-        ToolModelEntry("Galaxy S24+", "内核 6.1.157 · SM-S926B"),
-        ToolModelEntry("Galaxy S24 (S921BXXSFDZE1)", "内核 6.1.157 · SM-S921B"),
-        ToolModelEntry("Galaxy A56 5G", "内核 6.6.102 · SM-A5660、SM-A566B、SM-A566E、SM-A566S、SM-A566U1、SM-A566W"),
-        ToolModelEntry("Galaxy A36 5G", "内核 6.6.46 · SM-A366W"),
-        ToolModelEntry("Galaxy S23 Ultra SM-S918B", "内核 5.15.189 · SM-S918B"),
-        ToolModelEntry("Galaxy A53 5G", "内核 5.10.237 · SM-A536E"),
-        ToolModelEntry("Galaxy S23 Ultra", "内核 5.15.189 · SM-S9180、SM-S918N、SM-S918Q、SM-S918U、SM-S918W、SM-S918U1"),
-        ToolModelEntry("Galaxy S24 (S921NKSSFDZF3)", "内核 6.1.157 · SM-S921N"),
-        ToolModelEntry("Galaxy S23 (base)", "内核 5.15.153 · SM-S911U1"),
-        ToolModelEntry("Galaxy S24 FE", "内核 6.1.157 · SM-S721B"),
-        ToolModelEntry("Galaxy Tab S9 SM-X710", "内核 5.15.189 · SM-X710"),
-        ToolModelEntry("Galaxy S24 Ultra China", "内核 6.1.145 · SM-S9280"),
+        ToolModelEntry("Galaxy S25 series", listOf(ToolModelGroup("内核 6.6.98", "SM-S9310 SM-S931B SM-S931N SM-S931Q SM-S931U SM-S931U1 SM-S931W SM-S931Z SC-51F SCG31 SM-S936B SM-S936N SM-S936U SM-S936U1 SM-S936W SM-S937B SM-S937N SM-S937U SM-S937U1 SM-S937W SM-S9380 SM-S938B SM-S938N SM-S938Q SM-S938U SM-S938U1 SM-S938W SM-S938Z SC-52F SCG32"))),
+        ToolModelEntry("Galaxy S25+", listOf(ToolModelGroup("内核 6.6.98", "SM-S9360"))),
+        ToolModelEntry("Galaxy S25 Edge", listOf(ToolModelGroup("内核 6.6.98", "SM-S9370"))),
+        ToolModelEntry("Galaxy Z Fold 7", listOf(ToolModelGroup("内核 6.6.98", "SM-F966U SM-F966U1"))),
+        ToolModelEntry("Galaxy Z Fold 7 (SM-F966U BZG3)", listOf(ToolModelGroup("内核 6.6.98", "SM-F966U"))),
+        ToolModelEntry("Galaxy Z Fold 7 (SM-F966B)", listOf(ToolModelGroup("内核 6.6.98", "SM-F966B"))),
+        ToolModelEntry("Galaxy S24 Ultra", listOf(ToolModelGroup("内核 6.1.145", "SM-S928U1 SM-S928W"))),
+        ToolModelEntry("Galaxy S24 Ultra (International)", listOf(ToolModelGroup("内核 6.1.145", "SM-S928B"))),
+        ToolModelEntry("Galaxy S24+", listOf(ToolModelGroup("内核 6.1.157", "SM-S926B"))),
+        ToolModelEntry("Galaxy S24 (S921BXXSFDZE1)", listOf(ToolModelGroup("内核 6.1.157", "SM-S921B"))),
+        ToolModelEntry("Galaxy A56 5G", listOf(ToolModelGroup("内核 6.6.102", "SM-A5660 SM-A566B SM-A566E SM-A566S SM-A566U1 SM-A566W"))),
+        ToolModelEntry("Galaxy A36 5G", listOf(ToolModelGroup("内核 6.6.46", "SM-A366W"))),
+        ToolModelEntry("Galaxy S23 Ultra SM-S918B", listOf(ToolModelGroup("内核 5.15.189", "SM-S918B"))),
+        ToolModelEntry("Galaxy A53 5G", listOf(ToolModelGroup("内核 5.10.237", "SM-A536E"))),
+        ToolModelEntry("Galaxy S23 Ultra", listOf(ToolModelGroup("内核 5.15.189", "SM-S9180 SM-S918N SM-S918Q SM-S918U SM-S918W SM-S918U1"))),
+        ToolModelEntry("Galaxy S24 (S921NKSSFDZF3)", listOf(ToolModelGroup("内核 6.1.157", "SM-S921N"))),
+        ToolModelEntry("Galaxy S23 (base)", listOf(ToolModelGroup("内核 5.15.153", "SM-S911U1"))),
+        ToolModelEntry("Galaxy S24 FE", listOf(ToolModelGroup("内核 6.1.157", "SM-S721B"))),
+        ToolModelEntry("Galaxy Tab S9 SM-X710", listOf(ToolModelGroup("内核 5.15.189", "SM-X710"))),
+        ToolModelEntry("Galaxy S24 Ultra China", listOf(ToolModelGroup("内核 6.1.145", "SM-S9280"))),
     ),
     "root-my-s24" to listOf(
-        ToolModelEntry("Galaxy S24 Ultra（国行）", "S9280ZCS6DZF2"),
-        ToolModelEntry("Galaxy S24 Ultra（国行）", "S9280ZCS6DZH3"),
-        ToolModelEntry("Galaxy S24 Ultra（港版/台版）", "S9280ZHS6DZE2"),
-        ToolModelEntry("Galaxy S24 Ultra（港版/台版）", "S9280ZHS6DZH3"),
-        ToolModelEntry("Galaxy S24 Ultra（国行）", "S9280ZCS6DZG1"),
-        ToolModelEntry("Galaxy S24（国行）", "S9210ZCS6DZI1"),
-        ToolModelEntry("Galaxy S24+（台版）", "S9260ZHS6DZG1"),
-        ToolModelEntry("Galaxy Z Flip6（韩版）", "F741NKSS4DZE1"),
-        ToolModelEntry("Galaxy Z Fold6（国行）", "共用 DZF2"),
-        ToolModelEntry("Galaxy S24 Ultra（欧版）", "OneUI 9.0 - EZIF"),
-        ToolModelEntry("Galaxy S24 Ultra（港版/国行）", "OneUI 9.0 - EZIF"),
-        ToolModelEntry("Galaxy S24（国际版）", "OneUI 9.0 - DZIF"),
-        ToolModelEntry("Galaxy S24 Ultra（欧版）", "OneUI 9.0 - EZJ1"),
-        ToolModelEntry("Galaxy S24 Ultra（欧版）", "OneUI 9.0 - EZJB"),
-        ToolModelEntry("Galaxy S24 Ultra（欧版）", "OneUI 9.0 - EZJD"),
-        ToolModelEntry("Galaxy S24 Ultra（港版/国行）", "OneUI 9.0 - EZJ1"),
-        ToolModelEntry("Galaxy Z Fold6（港版）", "F9560ZCS4DZH5"),
-        ToolModelEntry("Galaxy Z Fold6（韩版）", "F956NKSU4EZIH"),
-        ToolModelEntry("Galaxy W25（国行）", "W9025ZCS4DZH5"),
-        ToolModelEntry("Galaxy W25（国行）", "W9025ZCS4DZG3"),
-        ToolModelEntry("Galaxy S24 Ultra（港版/台版）", "S9280ZHS4CZA1"),
-        ToolModelEntry("Galaxy S24 Ultra（国行）", "S9280ZCS4CZA1"),
-        ToolModelEntry("Galaxy S24 Ultra（国行）", "S9280ZCS4CZB2"),
-        ToolModelEntry("Galaxy S24（国行）", "OneUI 7 - BYH7"),
-        ToolModelEntry("Galaxy S25（国行）", "OneUI 8.5 - CZG1"),
-        ToolModelEntry("Galaxy S25+（国行）", "OneUI 8.5 - CZG1"),
-        ToolModelEntry("Galaxy S25 Ultra（国行）", "OneUI 8.5 - CZG1"),
-        ToolModelEntry("Galaxy S24 Ultra（欧版）", "OneUI 8.0 - CZA1"),
-        ToolModelEntry("Galaxy S24 Ultra（欧版）", "OneUI 7.0 - BYD9"),
-        ToolModelEntry("Galaxy S24 Ultra（欧版）", "OneUI 6.1 - AXK5"),
-        ToolModelEntry("心系天下 W23（国行）", "W9023ZCSAIZF1"),
-        ToolModelEntry("Galaxy S24 Ultra（国行）", "OneUI 9.0 - DZJ3"),
-        ToolModelEntry("Galaxy S24 FE（欧版）", "OneUI 9.0 - EZIF"),
+        ToolModelEntry("Galaxy S24 Ultra（国行）", listOf(ToolModelGroup("OneUI9", "DZJ3"), ToolModelGroup("", "S9280ZCS6DZF2 S9280ZCS6DZH3 S9280ZCS6DZG1 S9280ZCS4CZA1 S9280ZCS4CZB2"))),
+        ToolModelEntry("Galaxy S24 Ultra（港版/台版）", listOf(ToolModelGroup("", "S9280ZHS6DZE2 S9280ZHS6DZH3 S9280ZHS4CZA1"))),
+        ToolModelEntry("Galaxy S24（国行）", listOf(ToolModelGroup("OneUI7", "BYH7"), ToolModelGroup("", "S9210ZCS6DZI1"))),
+        ToolModelEntry("Galaxy S24+（台版）", listOf(ToolModelGroup("", "S9260ZHS6DZG1"))),
+        ToolModelEntry("Galaxy Z Flip6（韩版）", listOf(ToolModelGroup("", "F741NKSS4DZE1"))),
+        ToolModelEntry("Galaxy Z Fold6（国行）", listOf(ToolModelGroup("", "共用 DZF2"))),
+        ToolModelEntry("Galaxy S24 Ultra（欧版）", listOf(ToolModelGroup("OneUI9", "EZIF EZJ1 EZJB EZJD"), ToolModelGroup("OneUI8", "CZA1"), ToolModelGroup("OneUI7", "BYD9"), ToolModelGroup("OneUI6.1", "AXK5"))),
+        ToolModelEntry("Galaxy S24 Ultra（港版/国行）", listOf(ToolModelGroup("OneUI9", "EZIF EZJ1"))),
+        ToolModelEntry("Galaxy S24（国际版）", listOf(ToolModelGroup("OneUI9", "DZIF"))),
+        ToolModelEntry("Galaxy Z Fold6（港版）", listOf(ToolModelGroup("", "F9560ZCS4DZH5"))),
+        ToolModelEntry("Galaxy Z Fold6（韩版）", listOf(ToolModelGroup("", "F956NKSU4EZIH"))),
+        ToolModelEntry("Galaxy W25（国行）", listOf(ToolModelGroup("", "W9025ZCS4DZH5 W9025ZCS4DZG3"))),
+        ToolModelEntry("Galaxy S25（国行）", listOf(ToolModelGroup("OneUI8.5", "CZG1"))),
+        ToolModelEntry("Galaxy S25+（国行）", listOf(ToolModelGroup("OneUI8.5", "CZG1"))),
+        ToolModelEntry("Galaxy S25 Ultra（国行）", listOf(ToolModelGroup("OneUI8.5", "CZG1"))),
+        ToolModelEntry("心系天下 W23（国行）", listOf(ToolModelGroup("", "W9023ZCSAIZF1"))),
+        ToolModelEntry("Galaxy S24 FE（欧版）", listOf(ToolModelGroup("OneUI9", "EZIF"))),
     ),
     "samtimer" to listOf(
-        ToolModelEntry("Galaxy S24 Ultra（港版/国行）", "OneUI 9.0 - EZIF"),
-        ToolModelEntry("Galaxy S24 Ultra（国行）", "OneUI 9.0 - DZJ3"),
-        ToolModelEntry("Galaxy S24 FE（欧版）", "OneUI 9.0 - EZIF"),
+        ToolModelEntry("Galaxy S24 Ultra（港版/国行）", listOf(ToolModelGroup("OneUI9", "EZIF"))),
+        ToolModelEntry("Galaxy S24 Ultra（国行）", listOf(ToolModelGroup("OneUI9", "DZJ3"))),
+        ToolModelEntry("Galaxy S24 FE（欧版）", listOf(ToolModelGroup("OneUI9", "EZIF"))),
+    ),
+    "time-my-galaxy" to listOf(
+        ToolModelEntry("SM-S731B", listOf(ToolModelGroup("内核 6.1.162-android14-11", "S731BXXU9CZIF S731BXXS9CZJ2 S731BXXUACZJC S731BXXSBCZK3"), ToolModelGroup("内核 6.1.157-android14-11", "S731BXXS8BZG1"))),
+        ToolModelEntry("SM-S731N", listOf(ToolModelGroup("内核 6.1.162-android14-11", "S731NKSU9CZIF"), ToolModelGroup("内核 6.1.157-android14-11", "S731NKSS9BZH2"))),
+        ToolModelEntry("SM-S731U1", listOf(ToolModelGroup("内核 6.1.157-android14-11", "S731U1UES7BZF3"))),
+        ToolModelEntry("SM-A376B", listOf(ToolModelGroup("内核 6.1.162-android14-11", "A376BXXS6BZJ1 A376BXXS7BZK1（未经实测验证）"), ToolModelGroup("内核 6.1.138-android14-11", "A376BXXU1AZB7（未经实测验证）"))),
+        ToolModelEntry("SM-A556E", listOf(ToolModelGroup("内核 6.1.162-android14-11", "A556EXXUIEZJ1 A556EXXSJEZK2"))),
+        ToolModelEntry("SM-A556B", listOf(ToolModelGroup("内核 6.1.162-android14-11", "A556BXXSJEZK2"))),
+        ToolModelEntry("SM-S721B", listOf(ToolModelGroup("内核 6.1.162-android14-11", "S721BXXUEEZIF S721BXXUFEZJ6"))),
+        ToolModelEntry("SM-S721W", listOf(ToolModelGroup("内核 6.1.162-android14-11", "S721WVLUEEZIF"))),
+        ToolModelEntry("SM-X210", listOf(ToolModelGroup("内核 6.1.128-android14-11-32532371-abX210XXSCEZEB", "X210XXSCEZEB（未经实测验证）"))),
+        ToolModelEntry("SM-X236B", listOf(ToolModelGroup("内核 6.1.162-android14-11-abX236BXXU7CZK7", "X236BXXU7CZK7"), ToolModelGroup("内核 6.1.145-android14-11-abX236BXXS7BZI3", "X236BXXS7BZI3"))),
+    ),
+    // ghostsam：数据直接取自上游 MocLG/GhostSam 的 SeriesTable.kt（2026-12-07 复核）——
+    // 上游按系列（s22 / s26 / zf8）给出具体的型号代码全集与固件构建号全集（上游注明
+    // builds 仅作展示、匹配是粗粒度），没有按 One UI 版本细分，所以这里版本行用该系列
+    // 的 KMI，第一组构建行列型号代码、第二组列构建号，全量照录，不再写「N 条基线 /
+    // M 个构建」式汇总（用户明确反对）。
+    "ghostsam" to listOf(
+        ToolModelEntry("Galaxy S22", listOf(ToolModelGroup("android12-5.10", "SM-S9010 SM-S901B SM-S901E SM-S901N SM-S901U SM-S901U1 SM-S901W SM-S9060 SM-S906B SM-S906E SM-S906N SM-S906U SM-S906U1 SM-S906W SM-S9080 SM-S908B SM-S908E SM-S908N SM-S908U SM-S908U1 SM-S908W"), ToolModelGroup("", "S9010ZCSAGZB4 S9010ZCSBGZH3 S9010ZHSAGZB4 S9010ZHSBGZH3 S901BXXSNGZD7 S901BXXSOGZH3 S901EXXSDGZB6 S901EXXSEGZE3 S901EXXSEGZF1 S901EXXSEGZH4 S901NKSS8GZB2 S901NKSS9GZE5 S901NKSS9GZH3 S901U1UES9GZB4 S901U1UESAGZF3 S901U1UESAGZH3 S901USQS9GZB4 S901USQSAGZF3 S901USQSAGZH3 S901WVLS9GZB6 S901WVLSAGZE3 S901WVLSAGZH3 S9060ZCSAGZB4 S9060ZCSBGZH3 S9060ZHSAGZB4 S9060ZHSBGZH3 S906BXXSNGZD7 S906BXXSOGZH3 S906EXXSDGZB6 S906EXXSEGZF1 S906EXXSEGZH4 S906NKSS8GZB2 S906NKSS9GZE5 S906NKSS9GZH3 S906U1UES9GZB4 S906U1UESAGZF3 S906U1UESAGZH3 S906USQS9GZB4 S906USQSAGZF3 S906USQSAGZH3 S906WVLS9GZB6 S906WVLSAGZE3 S906WVLSAGZH3 S9080ZCSAGZB4 S9080ZCSBGZE3 S9080ZCSBGZH3 S9080ZHSAGZB4 S9080ZHSBGZH3 S908BXXSNGZD7 S908BXXSOGZH3 S908EXXSDGZB6 S908EXXSEGZE3 S908EXXSEGZF1 S908EXXSEGZH4 S908NKSS8GZB2 S908NKSS9GZE5 S908NKSS9GZH3 S908U1UES9GZB4 S908U1UESAGZF3 S908U1UESAGZH3 S908USQS9GZB4 S908USQSAGZF3 S908USQSAGZH3 S908WVLS9GZB6 S908WVLSAGZE3 S908WVLSAGZH3"))),
+        ToolModelEntry("Galaxy S26", listOf(ToolModelGroup("android16-6.12", "SM-S9420 SM-S942B SM-S942C SM-S942N SM-S942Q SM-S942U SM-S942U1 SM-S942W SM-S942Z SM-S9470 SM-S947B SM-S947C SM-S947N SM-S947Q SM-S947U SM-S947U1 SM-S947W SM-S947Z SM-S9480 SM-S948B SM-S948C SM-S948N SM-S948Q SM-S948U SM-S948U1 SM-S948W SM-S948Z"), ToolModelGroup("", "S9420ZCS2AZE1 S9420ZCS3AZF1 S9420ZCS4AZH3 S9420ZCS4AZI1 S9420ZCU1AZCG S9420ZHS2AZE1 S9420ZHS3AZF1 S9420ZHS4AZH3 S9420ZHU1AZCF S942BXXS1AZC7 S942BXXS2AZE2 S942BXXS3AZF1 S942BXXS3AZF4 S942BXXS4AZG5 S942BXXS4AZHA S942BXXS4BZIG S942BXXU1AZCF S942BXXU2AZDE S942NKSS1AZC7 S942NKSS2AZE1 S942NKSS3AZF1 S942NKSS4AZG5 S942NKSS4AZHA S942NKSU1AZCF S942NKSU2AZDE S942NKSU4BZI6 S942QOPS1AZF2 S942QOPS1AZH9 S942QOPU1AZDE S942U1UES1AZC7 S942U1UES2AZE1 S942U1UES3AZF1 S942U1UES4AZG3 S942U1UES4AZH5 S942U1UEU1AZCF S942U1UEU2AZDE S942USQS1AZC8 S942USQS2AZE1 S942USQS3AZF1 S942USQS4AZG3 S942USQS4AZH5 S942USQU1AZCF S942USQU2AZDI S942USQU4BZID S942WVLS1AZC7 S942WVLS2AZE1 S942WVLS3AZF1 S942WVLS4AZG3 S942WVLS4AZH5 S942WVLU1AZCF S942WVLU2AZDE S942ZSCS1AZF2 S942ZSCS1AZH9 S9470ZCS2AZE1 S9470ZCS3AZF1 S9470ZCS4AZH3 S9470ZCS4AZI1 S9470ZCU1AZCG S9470ZHS2AZE1 S9470ZHS3AZF1 S9470ZHS4AZH3 S9470ZHU1AZCF S947BXXS1AZC7 S947BXXS2AZE2 S947BXXS3AZF1 S947BXXS3AZF4 S947BXXS4AZG5 S947BXXS4AZHA S947BXXU1AZCF S947BXXU2AZDE S947NKSS1AZC7 S947NKSS2AZE1 S947NKSS3AZF1 S947NKSS4AZG5 S947NKSS4AZHA S947NKSU1AZCF S947NKSU2AZDE S947NKSU4BZI6 S947QOPS1AZF2 S947QOPS1AZH9 S947QOPU1AZDE S947U1UES1AZC7 S947U1UES2AZE1 S947U1UES3AZF1 S947U1UES4AZG3 S947U1UES4AZH5 S947U1UEU1AZCF S947U1UEU2AZDE S947USQS1AZC7 S947USQS2AZE1 S947USQS3AZF1 S947USQS4AZG3 S947USQS4AZH5 S947USQU1AZCF S947USQU2AZDI S947USQU4BZID S947WVLS1AZC7 S947WVLS2AZE1 S947WVLS3AZF1 S947WVLS4AZG3 S947WVLS4AZH5 S947WVLU1AZCF S947WVLU2AZDE S947ZSCS1AZF2 S947ZSCS1AZH9 S9480ZCS2AZE1 S9480ZCS3AZF1 S9480ZCS4AZG1 S9480ZCS4AZHL S9480ZCS4AZI1 S9480ZCU1AZCG S9480ZHS2AZE1 S9480ZHS3AZF1 S9480ZHS4AZHL S9480ZHU1AZCF S948BXXS1AZC7 S948BXXS2AZE2 S948BXXS2AZE3 S948BXXS3AZF1 S948BXXS3AZF4 S948BXXS4AZG6 S948BXXS4AZHL S948BXXS4AZHM S948BXXU1AZCF S948CONS1AZF2 S948CONS1AZHL S948NKSS1AZC7 S948NKSS2AZE1 S948NKSS3AZF1 S948NKSS4AZG3 S948NKSU1AZCF S948NKSU2AZDE S948NKSU4AZHJ S948NKSU4BZI6 S948QOPS1AZF2 S948QOPS1AZHL S948QOPU1AZDE S948U1UES1AZC7 S948U1UES2AZE1 S948U1UES3AZF1 S948U1UES4AZG3 S948U1UES4AZHL S948U1UEU1AZCF S948U1UEU2AZDE S948USQS2AZE1 S948USQS3AZF1 S948USQS4AZG3 S948USQS4AZHL S948USQU1AZCF S948USQU2AZDI S948USQU4BZID S948WVLS1AZC7 S948WVLS2AZE1 S948WVLS3AZF1 S948WVLS4AZG3 S948WVLS4AZHL S948WVLU1AZCF S948WVLU2AZDE S948ZSCS1AZF2 S948ZSCS1AZHL"))),
+        ToolModelEntry("Galaxy Z Fold8", listOf(ToolModelGroup("android16-6.12", "SM-F9710 SM-F971B SM-F971C SM-F971N SM-F971Q SM-F971U SM-F971U1 SM-F971W SM-F971Z SM-F9760 SM-F976B SM-F976C SM-F976N SM-F976Q SM-F976U SM-F976U1 SM-F976W SM-F976Z"), ToolModelGroup("", "F9710ZCS2AZH8 F9710ZCU1AZFW F9710ZCU1AZGI F9710ZCU3AZI9 F9710ZSS2AZH7 F9710ZSU1AZFX F9710ZSU1AZGI F9710ZSU3AZI5 F971BXXS2AZH7 F971BXXU1AZFW F971BXXU1AZGI F971BXXU3AZI5 F971NKSS2AZH7 F971NKSU1AZFW F971NKSU1AZGI F971NKSU3AZI5 F971QOPS1AZH7 F971QOPU1AZFW F971QOPU1AZGI F971U1UES2AZH7 F971U1UEU1AZFW F971U1UEU1AZGI F971U1UEU3AZI5 F971U1UEU3AZI8 F971USQS2AZH7 F971USQS2AZH8 F971USQU1AZFW F971USQU1AZGI F971USQU3AZI5 F971USQU3AZI8 F971WVLS2AZH7 F971WVLU1AZFW F971WVLU1AZGJ F971WVLU3AZI5 F971ZSCS1AZH7 F971ZSCU1AZFW F971ZSCU1AZGI F9760ZCS2AZH8 F9760ZCU1AZFW F9760ZCU1AZGI F9760ZCU3AZI9 F9760ZSS2AZH7 F9760ZSU1AZFX F9760ZSU1AZGI F9760ZSU3AZI5 F976BXXS2AZH7 F976BXXU1AZFW F976BXXU1AZGI F976BXXU3AZI5 F976NKSS2AZH7 F976NKSU1AZFW F976NKSU1AZGI F976NKSU3AZI5 F976QOPS1AZH7 F976QOPU1AZFW F976QOPU1AZGI F976U1UES2AZH7 F976U1UEU1AZFW F976U1UEU1AZGI F976U1UEU3AZI5 F976U1UEU3AZI8 F976USQS2AZH7 F976USQU1AZFW F976USQU1AZGI F976USQU3AZI5 F976USQU3AZI8 F976WVLS2AZH7 F976WVLU1AZFW F976WVLU1AZGI F976WVLU3AZI5 F976ZSCS1AZH7 F976ZSCU1AZFW F976ZSCU1AZGI"))),
+        ToolModelEntry("dirtyfrag（按 KMI 匹配）", listOf(ToolModelGroup("android12-5.10", "已实测"), ToolModelGroup("android13-5.10", "未实测"), ToolModelGroup("android13-5.15", "已实测"), ToolModelGroup("android14-5.15", "未实测"), ToolModelGroup("android14-6.1", "部分支持：仅内核 ≤ 6.1.71，6.1.72 及以上不支持"), ToolModelGroup("android15-6.6", "已实测"), ToolModelGroup("android16-6.12", "已实测"), ToolModelGroup("android17-6.18", "未实测"))),
+    ),
+    "rootmygalaxy-next" to listOf(
+        ToolModelEntry("Galaxy S25 series", listOf(ToolModelGroup("内核 6.6.98", "SM-S9310 SM-S931B SM-S931N SM-S931Q SM-S931U SM-S931U1 SM-S931W SM-S931Z SC-51F SCG31 SM-S936B SM-S936N SM-S936U SM-S936U1 SM-S936W SM-S937B SM-S937N SM-S937U SM-S937U1 SM-S937W SM-S9380 SM-S938B SM-S938N SM-S938Q SM-S938U SM-S938U1 SM-S938W SM-S938Z SC-52F SCG32"))),
+        ToolModelEntry("Galaxy S25+", listOf(ToolModelGroup("内核 6.6.98", "SM-S9360"))),
+        ToolModelEntry("Galaxy S25 Edge", listOf(ToolModelGroup("内核 6.6.98", "SM-S9370"))),
+        ToolModelEntry("Galaxy Z Fold 7", listOf(ToolModelGroup("内核 6.6.98", "SM-F966U SM-F966U1"))),
+        ToolModelEntry("Galaxy Z Fold 7 (SM-F966U BZG3)", listOf(ToolModelGroup("内核 6.6.98", "SM-F966U"))),
+        ToolModelEntry("Galaxy Z Fold 7 (SM-F966B)", listOf(ToolModelGroup("内核 6.6.98", "SM-F966B"))),
+        ToolModelEntry("Galaxy S24 Ultra", listOf(ToolModelGroup("内核 6.1.145", "SM-S928U1 SM-S928W"))),
+        ToolModelEntry("Galaxy S24 Ultra (International)", listOf(ToolModelGroup("内核 6.1.145", "SM-S928B"))),
+        ToolModelEntry("Galaxy S24+", listOf(ToolModelGroup("内核 6.1.157", "SM-S926B"))),
+        ToolModelEntry("Galaxy S24 (S921BXXSFDZE1)", listOf(ToolModelGroup("内核 6.1.157", "SM-S921B"))),
+        ToolModelEntry("Galaxy A56 5G", listOf(ToolModelGroup("内核 6.6.102", "SM-A5660 SM-A566B SM-A566E SM-A566S SM-A566U1 SM-A566W"))),
+        ToolModelEntry("Galaxy A36 5G", listOf(ToolModelGroup("内核 6.6.46", "SM-A366W"))),
+        ToolModelEntry("Galaxy S23 Ultra SM-S918B", listOf(ToolModelGroup("内核 5.15.189", "SM-S918B"))),
+        ToolModelEntry("Galaxy A53 5G", listOf(ToolModelGroup("内核 5.10.237", "SM-A536E"))),
+        ToolModelEntry("Galaxy S23 Ultra", listOf(ToolModelGroup("内核 5.15.189", "SM-S9180 SM-S918N SM-S918Q SM-S918U SM-S918W SM-S918U1"))),
+        ToolModelEntry("Galaxy S24 (S921NKSSFDZF3)", listOf(ToolModelGroup("内核 6.1.157", "SM-S921N"))),
+        ToolModelEntry("Galaxy S23 (base)", listOf(ToolModelGroup("内核 5.15.153", "SM-S911U1"))),
+        ToolModelEntry("Galaxy S24 FE", listOf(ToolModelGroup("内核 6.1.157", "SM-S721B"))),
+        ToolModelEntry("Galaxy Tab S9 SM-X710", listOf(ToolModelGroup("内核 5.15.189", "SM-X710"))),
+        ToolModelEntry("Galaxy S24 Ultra China", listOf(ToolModelGroup("内核 6.1.145", "SM-S9280"))),
+        ToolModelEntry("Galaxy S25 Ultra", listOf(ToolModelGroup("内核 6.6.98", "SM-S938U1"))),
+        ToolModelEntry("Galaxy S25 Ultra (US)", listOf(ToolModelGroup("内核 6.6.127", "SM-S938U1"))),
+    ),
+    "rootmygalaxy-ultra" to listOf(
+        ToolModelEntry("Galaxy S26 Ultra", listOf(ToolModelGroup("OneUI9.5", "S948BXXU6ZZKN S948BXXU6ZZKU"), ToolModelGroup("GhostLock 精确匹配", "S948BXXS4AZHL"), ToolModelGroup("", "S948BXXS4BZIG S948BXXU5BZJA"))),
+        ToolModelEntry("Galaxy S26 Ultra（韩版）", listOf(ToolModelGroup("内核 6.12.69-android16-6", "S948NKSS6BZK1"))),
+        ToolModelEntry("Galaxy S26 Ultra（其他地区/运营商版本）", listOf(ToolModelGroup("内核 6.12（android16 GKI）", "SM-S948B SM-S948U SM-S948U1 SM-S948W SM-S948N SM-S9480 SC-53G SCG37"))),
+    ),
+    "dirtyfrag" to listOf(
+        ToolModelEntry("按 KMI 匹配（预置模块）", listOf(ToolModelGroup("android12-5.10", "dfroot-android12-5.10.ko"), ToolModelGroup("android13-5.10", "dfroot-android13-5.10.ko"), ToolModelGroup("android13-5.15", "dfroot-android13-5.15.ko"), ToolModelGroup("android14-5.15", "dfroot-android14-5.15.ko"), ToolModelGroup("android14-6.1", "dfroot-android14-6.1.ko"), ToolModelGroup("android15-6.6", "dfroot-android15-6.6.ko"), ToolModelGroup("android16-6.12", "dfroot-android16-6.12.ko"), ToolModelGroup("android17-6.18", "dfroot-android17-6.18.ko"))),
+    ),
+    "galaxycrash" to listOf(
+        ToolModelEntry("Galaxy S26 Ultra", listOf(ToolModelGroup("内核 6.12.69-android16-6（作者实测）", "S948BXXU4BZI6"))),
+        ToolModelEntry("按 KMI 匹配（预置模块）", listOf(ToolModelGroup("android12-5.10", "dfroot-android12-5.10.ko"), ToolModelGroup("android13-5.10", "dfroot-android13-5.10.ko"), ToolModelGroup("android13-5.15", "dfroot-android13-5.15.ko"), ToolModelGroup("android14-5.15", "dfroot-android14-5.15.ko"), ToolModelGroup("android14-6.1", "dfroot-android14-6.1.ko"), ToolModelGroup("android15-6.6", "dfroot-android15-6.6.ko"), ToolModelGroup("android16-6.12", "dfroot-android16-6.12.ko"), ToolModelGroup("android17-6.18", "dfroot-android17-6.18.ko"))),
     ),
 )
 
-/** 机型支持二级页：列出某个 Root 工具支持的机型与固件（数据见 ToolModelSupport）。 */
+/**
+ * 纯型号代码 → 营销名映射（构建时写死，不走运行时网络/AI）：只有标题本身就是裸型号代码
+ * 的条目才替换（time-my-galaxy 的 10 个代码是标题即代码的条目；另含 ghostsam 三个
+ * 系列的 66 个型号代码——S901/S906/S908 = S22/S22+/S22 Ultra、S942/S947/S948 =
+ * S26/S26+/S26 Ultra、F971/F976 = Z Fold8 系列，供自动配置读到本机型号代码时兜底
+ * 显示营销名；其余工具的标题都自带机型名）。
+ * 出处（2026-12-07 核对）：SM-S731B/N/U1、SM-S721B/W 的机型族分别见 firmwareindex 的
+ * Galaxy S25 FE / Galaxy S24 FE 机型页（S25 FE 五个型号代码含 S731B、S731N、S731U1；
+ * S24 FE 变体含 S721B、S721W）；SM-A556B/E = Galaxy A55 5G（三星官方 5G 机型表
+ * images.samsung.com 与 GSMArena 机型列表）；SM-A376B = Galaxy A37 5G（firmwareindex /
+ * GSMchoice）；SM-X210 = Galaxy Tab A9+（三星官网产品页）；SM-X236B = Galaxy Tab A11+ 5G
+ * （三星官方用户指南 SM-X230/SM-X236B 与 EPEAT 注册表）。
+ */
+val ModelCodeNames: Map<String, String> = mapOf(
+    "SM-S731B" to "Galaxy S25 FE",
+    "SM-S731N" to "Galaxy S25 FE",
+    "SM-S731U1" to "Galaxy S25 FE",
+    "SM-A376B" to "Galaxy A37 5G",
+    "SM-A556E" to "Galaxy A55 5G",
+    "SM-A556B" to "Galaxy A55 5G",
+    "SM-S721B" to "Galaxy S24 FE",
+    "SM-S721W" to "Galaxy S24 FE",
+    "SM-X210" to "Galaxy Tab A9+",
+    "SM-X236B" to "Galaxy Tab A11+ 5G",
+    "SM-S9010" to "Galaxy S22",
+    "SM-S901B" to "Galaxy S22",
+    "SM-S901E" to "Galaxy S22",
+    "SM-S901N" to "Galaxy S22",
+    "SM-S901U" to "Galaxy S22",
+    "SM-S901U1" to "Galaxy S22",
+    "SM-S901W" to "Galaxy S22",
+    "SM-S9060" to "Galaxy S22+",
+    "SM-S906B" to "Galaxy S22+",
+    "SM-S906E" to "Galaxy S22+",
+    "SM-S906N" to "Galaxy S22+",
+    "SM-S906U" to "Galaxy S22+",
+    "SM-S906U1" to "Galaxy S22+",
+    "SM-S906W" to "Galaxy S22+",
+    "SM-S9080" to "Galaxy S22 Ultra",
+    "SM-S908B" to "Galaxy S22 Ultra",
+    "SM-S908E" to "Galaxy S22 Ultra",
+    "SM-S908N" to "Galaxy S22 Ultra",
+    "SM-S908U" to "Galaxy S22 Ultra",
+    "SM-S908U1" to "Galaxy S22 Ultra",
+    "SM-S908W" to "Galaxy S22 Ultra",
+    "SM-S9420" to "Galaxy S26",
+    "SM-S942B" to "Galaxy S26",
+    "SM-S942C" to "Galaxy S26",
+    "SM-S942N" to "Galaxy S26",
+    "SM-S942Q" to "Galaxy S26",
+    "SM-S942U" to "Galaxy S26",
+    "SM-S942U1" to "Galaxy S26",
+    "SM-S942W" to "Galaxy S26",
+    "SM-S942Z" to "Galaxy S26",
+    "SM-S9470" to "Galaxy S26+",
+    "SM-S947B" to "Galaxy S26+",
+    "SM-S947C" to "Galaxy S26+",
+    "SM-S947N" to "Galaxy S26+",
+    "SM-S947Q" to "Galaxy S26+",
+    "SM-S947U" to "Galaxy S26+",
+    "SM-S947U1" to "Galaxy S26+",
+    "SM-S947W" to "Galaxy S26+",
+    "SM-S947Z" to "Galaxy S26+",
+    "SM-S9480" to "Galaxy S26 Ultra",
+    "SM-S948B" to "Galaxy S26 Ultra",
+    "SM-S948C" to "Galaxy S26 Ultra",
+    "SM-S948N" to "Galaxy S26 Ultra",
+    "SM-S948Q" to "Galaxy S26 Ultra",
+    "SM-S948U" to "Galaxy S26 Ultra",
+    "SM-S948U1" to "Galaxy S26 Ultra",
+    "SM-S948W" to "Galaxy S26 Ultra",
+    "SM-S948Z" to "Galaxy S26 Ultra",
+    "SM-F9710" to "Galaxy Z Fold8",
+    "SM-F971B" to "Galaxy Z Fold8",
+    "SM-F971C" to "Galaxy Z Fold8",
+    "SM-F971N" to "Galaxy Z Fold8",
+    "SM-F971Q" to "Galaxy Z Fold8",
+    "SM-F971U" to "Galaxy Z Fold8",
+    "SM-F971U1" to "Galaxy Z Fold8",
+    "SM-F971W" to "Galaxy Z Fold8",
+    "SM-F971Z" to "Galaxy Z Fold8",
+    "SM-F9760" to "Galaxy Z Fold8",
+    "SM-F976B" to "Galaxy Z Fold8",
+    "SM-F976C" to "Galaxy Z Fold8",
+    "SM-F976N" to "Galaxy Z Fold8",
+    "SM-F976Q" to "Galaxy Z Fold8",
+    "SM-F976U" to "Galaxy Z Fold8",
+    "SM-F976U1" to "Galaxy Z Fold8",
+    "SM-F976W" to "Galaxy Z Fold8",
+    "SM-F976Z" to "Galaxy Z Fold8",
+)
+
+/** 机型标题的显示形态（纯函数）：开关开时，标题恰好是映射表里的裸型号代码才换成营销名，其余原样。 */
+fun displayModelHeading(heading: String, showNames: Boolean): String =
+    if (showNames) ModelCodeNames[heading] ?: heading else heading
+
+/**
+ * 型号代码归一化（纯函数）：大写后只留字母数字——连字符、空格等分隔符全去掉，
+ * 让 `SM-S9260`、`SM-9260`、`sm s9260` 归到同一个串。
+ */
+fun normalizeModelCode(text: String): String = text.uppercase().filter { it.isLetterOrDigit() }
+
+/** 归一化代码的匹配变体：三星代码 SM-<单字母><数字…> 常被用户漏掉中间的字母段（SM9260 实指 SM-S9260），生成去掉该字母的变体。 */
+private fun modelCodeVariants(normalized: String): Set<String> {
+    val m = Regex("^SM([A-Z])(\\d.*)$").matchEntire(normalized) ?: return setOf(normalized)
+    return setOf(normalized, "SM" + m.groupValues[2])
+}
+
+/**
+ * 型号代码容错匹配（纯函数）：存量代码与查询都归一化后，任一变体互为子串即命中。
+ * 归一化后的查询短于 4 个字符不走这条路（太短容易误伤营销名标题，原文包含匹配已覆盖）。
+ * 只用于机型代码路径（建议的机型路、结果的标题路）；版本标签与构建号仍走原文包含。
+ */
+fun modelCodeMatches(stored: String, query: String): Boolean {
+    val q = normalizeModelCode(query)
+    if (q.length < 4) return false
+    val storedVariants = modelCodeVariants(normalizeModelCode(stored))
+    val queryVariants = modelCodeVariants(q)
+    return storedVariants.any { sv -> queryVariants.any { qv -> sv.contains(qv) } }
+}
+
+/** 安装页主页机型搜索的一条命中：哪个工具、命中的机型条（标题命中时整条，组命中时只带命中的组）。 */
+data class ModelSearchHit(val toolId: String, val toolName: String, val entry: ToolModelEntry)
+
+/** 安装页主页机型搜索建议的三路结果：命中的机型名、版本标签、构建号，分开成组展示。 */
+data class ModelSearchSuggestions(val models: List<String>, val versions: List<String>, val builds: List<String>)
+
+/**
+ * 安装页主页机型搜索的建议计算（纯函数，方便单测）：跨全部工具的机型数据，只查三处——
+ * 机型名、版本标签、构建行里的构建号 token——包含匹配、不分大小写；机型名一路另走
+ * [modelCodeMatches] 的代码容错（漏字母段、连字符位置不同都能命中）。构建行以空格分隔，
+ * 拆 token 时滤掉纯标点和单个字（如「/」「·」「等」），构建号上限 12 条（与字体搜索同口径）。
+ */
+fun modelSearchSuggestions(support: Map<String, List<ToolModelEntry>>, query: String): ModelSearchSuggestions {
+    val q = query.trim()
+    if (q.isEmpty()) return ModelSearchSuggestions(emptyList(), emptyList(), emptyList())
+    val entries = support.values.flatten()
+    val models = entries.map { it.heading }
+        .filter { it.contains(q, ignoreCase = true) || modelCodeMatches(it, q) }
+        .distinct()
+    val versions = entries.flatMap { it.groups }.map { it.label }
+        .filter { it.isNotBlank() && it.contains(q, ignoreCase = true) }
+        .distinct()
+    val builds = entries.flatMap { it.groups }.flatMap { it.builds.split(' ') }
+        .filter { it.length >= 2 && it.any { c -> c.isLetterOrDigit() } && it.contains(q, ignoreCase = true) }
+        .distinct()
+        .take(12)
+    return ModelSearchSuggestions(models, versions, builds)
+}
+
+/**
+ * 安装页主页机型搜索的结果（纯函数）：跨全部有 机型支持 数据的工具，按工具在 [tools]
+ * 里的顺序出结果，每条命中都带工具名。命中口径与建议一致：机型名命中时整条保留
+ * （全部版本组都在，上下文完整）；只有版本组命中（标签或构建行）时只保留命中的组。
+ * 空 query 返回空列表。
+ */
+fun searchModelSupport(
+    support: Map<String, List<ToolModelEntry>>,
+    tools: List<InstallerTool>,
+    query: String,
+): List<ModelSearchHit> {
+    val q = query.trim()
+    if (q.isEmpty()) return emptyList()
+    return tools.flatMap { tool ->
+        support[tool.id].orEmpty().mapNotNull { entry ->
+            when {
+                entry.heading.contains(q, ignoreCase = true) || modelCodeMatches(entry.heading, q) ->
+                    ModelSearchHit(tool.id, tool.name, entry)
+                else -> {
+                    val groups = entry.groups.filter {
+                        it.label.contains(q, ignoreCase = true) || it.builds.contains(q, ignoreCase = true)
+                    }
+                    if (groups.isEmpty()) null else ModelSearchHit(tool.id, tool.name, entry.copy(groups = groups))
+                }
+            }
+        }
+    }
+}
+
+/** 裸型号代码的形状：SM- 代码，或日版运营商代码（SC-xx / SCGxx，只用于定身份，不给地区标签）。 */
+private val BareModelCodeRegex = Regex("^(SM-[A-Z]\\d{3}[A-Z0-9]?|SC-\\d{2}[A-Z]|SCG\\d{2})$")
+
+/** PDA 构建号第 5 位可能出现的地区字符（数字 0 与已确认的地区字母）；X 等 CSC 字母不在内。 */
+private const val RegionSuffixChars = "UNBEWQCSZ"
+
+/**
+ * 从一个 token 里提取型号代码（纯函数，只服务于展示归组，不参与匹配）：token 本身就是
+ * 裸代码时原样返回；是完整 PDA 构建号时按「家族字母 + 3 位数字 + 地区字符（可缺）」
+ * 切出短代码再拼回 SM- 前缀——第 5 位是数字（0 系）或 [RegionSuffixChars] 里的字母、
+ * 且第 6 位是字母（CSC 段）才认；无后缀的平板代码（X210XX…）走 4 位短代码。
+ * 认不出返回 null（如短构建号 DZJ3、.ko 文件名、状态文字）。
+ */
+fun extractModelCode(token: String): String? {
+    val t = token.trim()
+    if (BareModelCodeRegex.matches(t)) return t
+    val alnum = t.takeWhile { it.isLetterOrDigit() }
+    if (alnum.length < 11) return null
+    val m = Regex("^([A-Z])(\\d{3})([A-Z0-9])?").find(alnum) ?: return null
+    val fifth = m.groupValues[3]
+    return when {
+        fifth.isNotEmpty() && (fifth[0].isDigit() || fifth[0] in RegionSuffixChars) &&
+            alnum.length > 5 && alnum[5].isLetter() ->
+            "SM-" + m.groupValues[1] + m.groupValues[2] + fifth
+        fifth.isEmpty() || (alnum.length > 4 && alnum[4].isLetter()) ->
+            "SM-" + m.groupValues[1] + m.groupValues[2]
+        else -> null
+    }
+}
+
+/**
+ * 一个条目能定到的型号代码（纯函数）：标题本身是代码 → 标题里的代码 token → 构建行里
+ * 的裸代码 → 构建行 PDA 提取（全部提取结果一致才用）。按出现顺序去重返回；系列条目
+ * （构建行列几十个代码）会返回多个，归组时按「多代码不定唯一身份」处理。
+ */
+fun entryModelCodes(entry: ToolModelEntry): List<String> {
+    if (BareModelCodeRegex.matches(entry.heading)) return listOf(entry.heading)
+    val headingCodes = entry.heading.split(Regex("[^A-Za-z0-9]+")).mapNotNull(::extractModelCode)
+    if (headingCodes.isNotEmpty()) return headingCodes.distinct()
+    val tokens = entry.groups.flatMap { it.builds.split(' ') }.filter { it.isNotBlank() }
+    val bare = tokens.filter { BareModelCodeRegex.matches(it) }
+    if (bare.isNotEmpty()) return bare.distinct()
+    val extracted = tokens.mapNotNull(::extractModelCode).distinct()
+    return if (extracted.size == 1) extracted else emptyList()
+}
+
+/** 归组键（纯函数）：条目恰好定到一个型号代码时按代码归组，否则按标题原文归组。 */
+fun modelGroupKey(entry: ToolModelEntry): String {
+    val codes = entryModelCodes(entry)
+    return if (codes.size == 1) "code:${codes[0]}" else "heading:${entry.heading}"
+}
+
+/**
+ * 型号代码 → 销售地区标签（纯函数）：按代码后缀判读，后缀规则核对自 iFixit 机型表
+ * （S24+ 一行：S9260=China、S926B=Europe/International、S926E=Asia/Africa/South America、
+ * S926N=South Korea、S926U/U1=USA）与 imeilens/SamMobile 解码表（B=国际 5G、E=以亚洲
+ * 为主的选定市场、0=中国/香港/台湾、W=加拿大、Q=日本）：
+ * U1/U = 美版，N = 韩版，B = 欧版（欧洲为首要市场），E = 亚太版（亚洲为首要市场），
+ * 0 = 国行（0 系硬件国行/港版/台版共用，中国为首要市场，取国行）。
+ * W（加拿大）与 Q（日本）不在用户的标签集合里，不给标签；其余无法确认的后缀
+ * （C / Z / S / F 等）与非 SM- 形状一律返回 null，不猜。
+ */
+fun modelRegionTag(code: String): String? {
+    val m = Regex("^SM-([A-Z])(\\d{3})([A-Z0-9]*)$").matchEntire(code.trim().uppercase()) ?: return null
+    return when (m.groupValues[3]) {
+        "U1", "U" -> "美版"
+        "N" -> "韩版"
+        "B" -> "欧版"
+        "E" -> "亚太版"
+        "0" -> "国行"
+        else -> null
+    }
+}
+
+/** 地区标签词表：与 [modelRegionTag] 的返回值同一套（用户定的八个地区）。 */
+private val RegionTagNames = setOf("国行", "港版", "台版", "美版", "韩版", "欧版", "亚太版", "国际版")
+
+/**
+ * 标题尾部括号注里的地区（纯函数）：「Galaxy S25+（国行）」→ [国行]；
+ * 「Galaxy S24 Ultra（港版/台版）」→ [港版, 台版]。括号里只要有一段不是地区词
+ * （型号代码、说明文字等）就整体不认、返回空表——那不是地区注，不动它。
+ */
+fun headingRegionNames(heading: String): List<String> {
+    val m = Regex("[（(]([^（）()]*)[）)]\\s*$").find(heading.trim()) ?: return emptyList()
+    val parts = m.groupValues[1].split('/', '／').map { it.trim() }.filter { it.isNotEmpty() }
+    return if (parts.isNotEmpty() && parts.all { it in RegionTagNames }) parts else emptyList()
+}
+
+/** 单地区版（纯函数）：标题地区注恰好只有一个地区时返回它，复合地区注返回 null。 */
+fun headingRegionName(heading: String): String? = headingRegionNames(heading).singleOrNull()
+
+/** 去掉标题尾部的地区括号注（纯函数）：只有括号注确实是地区时才去，其余注脚原样保留。 */
+fun stripHeadingRegion(heading: String): String {
+    if (headingRegionNames(heading).isEmpty()) return heading.trim()
+    return heading.trim().replace(Regex("\\s*[（(][^（）()]*[）)]\\s*$"), "").trim()
+}
+
+/**
+ * 机型展示形态（纯函数）：名字 + 地区标签列表。名字按 [displayModelHeading]
+ * （显示机型开关决定营销名/原文）再去掉地区括号注；地区先由型号代码后缀判读
+ * （标题本身是代码、或标题里嵌着代码时），判不到再用标题自己的地区括号注。
+ * 机型支持页与自动配置的机型行共用，保证全 App 一个形态：名字 + 标签盒，
+ * 不再有括号地区字样。标签与开关形态无关，两种形态下都出。
+ */
+fun modelHeadingDisplay(heading: String, showNames: Boolean): Pair<String, List<String>> {
+    val trimmed = heading.trim()
+    val code = if (BareModelCodeRegex.matches(trimmed)) trimmed
+        else trimmed.split(Regex("[^A-Za-z0-9]+")).firstNotNullOfOrNull(::extractModelCode)
+    val regions = code?.let(::modelRegionTag)?.let { listOf(it) } ?: headingRegionNames(trimmed)
+    return stripHeadingRegion(displayModelHeading(trimmed, showNames)) to regions
+}
+
+/** 构建号的短形（纯函数）：完整 PDA 只留末 4 位（EZK1 式短号），短号/代码/文件名原样；PDA 后缀的注脚（如「（未经实测验证）」）保留。 */
+fun shortBuildToken(token: String): String {
+    val code = extractModelCode(token) ?: return token
+    if (BareModelCodeRegex.matches(token)) return token
+    val alnum = token.takeWhile { it.isLetterOrDigit() }
+    val short = code.removePrefix("SM-")
+    if (!alnum.startsWith(short) || alnum.length <= short.length) return token
+    return alnum.takeLast(4) + token.drop(alnum.length)
+}
+
+/**
+ * 内核信息 → Android 世代（纯函数）：标签里带 androidNN（如 KMI 串
+ * 「android14-6.1」、内核串「6.1.162-android14-11」）直接用它——同一内核版本
+ * 跨世代复用时（如 5.15 有 android13 与 android14 两代）以显式标注为准；
+ * 只有裸内核版本号时按 GKI 发布对应：5.10→12、5.15→13、6.1→14、6.6→15、
+ * 6.12→16、6.18→17。认不出返回 null。
+ */
+fun kernelToAndroid(label: String): Int? {
+    Regex("android(\\d+)").find(label)?.let { return it.groupValues[1].toIntOrNull() }
+    val kv = Regex("(\\d+)\\.(\\d+)").find(label) ?: return null
+    return when (kv.groupValues[1] + "." + kv.groupValues[2]) {
+        "5.10" -> 12
+        "5.15" -> 13
+        "6.1" -> 14
+        "6.6" -> 15
+        "6.12" -> 16
+        "6.18" -> 17
+        else -> null
+    }
+}
+
+/**
+ * 一个版本组在搜索结果里的固件 token 前缀（纯函数）：OneUI 标签原样用；
+ * 只有内核信息时按 Android 世代换算成 OneUI 大版本（Android 12→OneUI4 …
+ * 17→OneUI9——用户定的展示口径，只用于搜索页呈现，机型支持页数据不动）；
+ * 两者都认不出（空标签、状态注等）返回 null，该组的构建号裸作 token。
+ */
+fun fitGroupPrefix(label: String): String? {
+    val l = label.trim()
+    if (l.startsWith("OneUI")) return l
+    val android = kernelToAndroid(l) ?: return null
+    return "OneUI${android - 8}"
+}
+
+/**
+ * 一个条目的全部固件 token（纯函数）：每组按 [fitGroupPrefix] 给每个构建号
+ * 一个 token（「OneUI9-EZK1」式，短号 = PDA 末 4 位）；构建行里混着的裸型号
+ * 代码不是构建号，不进 token；一组只有前缀没有构建号时（如 Root 工具的
+ * 「内核 x · SM-xxxx」组）只出前缀本身（「OneUI6」）。
+ */
+fun modelFitTokens(entry: ToolModelEntry): List<String> {
+    val tokens = mutableListOf<String>()
+    for (group in entry.groups) {
+        val prefix = fitGroupPrefix(group.label)
+        val builds = group.builds.split(' ')
+            .filter { it.isNotBlank() && !BareModelCodeRegex.matches(it) }
+            .map(::shortBuildToken)
+        if (builds.isEmpty()) {
+            if (prefix != null) tokens += prefix
+        } else {
+            builds.forEach { tokens += if (prefix != null) "$prefix-$it" else it }
+        }
+    }
+    return tokens
+}
+
+/** 固件 token 串（纯函数）：空格拼成一行，超过 6 个截断并注「…等N个」（全量在该工具的机型支持页）。 */
+fun modelFitLine(tokens: List<String>): String {
+    val shown = tokens.take(6).joinToString(" ")
+    return if (tokens.size > 6) "$shown …等${tokens.size}个" else shown
+}
+
+/** 标题的基名（纯函数）：去掉尾部的括号注与裸代码 token，「Galaxy Z Fold 7 (SM-F966U BZG3)」→「Galaxy Z Fold 7」。 */
+private fun baseModelName(heading: String): String {
+    var name = heading.trim()
+    while (true) {
+        val stripped = name.replace(Regex("\\s*[（(][^（）()]*[）)]\\s*$"), "").trim()
+        if (stripped == name || stripped.isEmpty()) break
+        name = stripped
+    }
+    val lastToken = name.substringAfterLast(' ')
+    if (BareModelCodeRegex.matches(lastToken)) name = name.dropLast(lastToken.length).trim()
+    return name
+}
+
+/** 标题里能提取到的第一个型号代码（纯函数）：给按标题归组的结果补代码与地区标签用。 */
+private fun headingModelCode(entry: ToolModelEntry): String? =
+    entry.heading.split(Regex("[^A-Za-z0-9]+")).firstNotNullOfOrNull(::extractModelCode)
+
+/** 搜索结果里一个工具对该机型的适配明细：工具身份 + 一行固件 token 串（见 [modelFitTokens] / [modelFitLine]）。 */
+data class ModelToolFit(val toolId: String, val toolName: String, val firmware: String)
+
+/** 搜索结果按机型归组后的一块：机型名（营销名优先）、型号代码、地区标签、适配的工具列表。 */
+data class ModelResultGroup(
+    val key: String,
+    val name: String,
+    val code: String?,
+    val region: String?,
+    val tools: List<ModelToolFit>,
+)
+
+/**
+ * 把 [searchModelSupport] 的命中按机型重组（纯函数）：归组键见 [modelGroupKey]——能定到
+ * 唯一型号代码的条目按代码合并（同一台机在不同工具里的条目进同一块），定不到的按标题
+ * 各自成块；块的顺序与块内工具顺序都按命中先后。同一机型下同一工具的多个条目合并成
+ * 一个工具块，组行拼接去重。机型名：代码在 [ModelCodeNames] 里有营销名用营销名，
+ * 否则取各条目标题基名里最短的一个；地区标签由代码后缀判读（[modelRegionTag]）。
+ */
+fun groupModelHits(hits: List<ModelSearchHit>): List<ModelResultGroup> {
+    val order = mutableListOf<String>()
+    val byKey = mutableMapOf<String, MutableList<ModelSearchHit>>()
+    for (hit in hits) {
+        val key = modelGroupKey(hit.entry)
+        if (key !in byKey) {
+            byKey[key] = mutableListOf()
+            order += key
+        }
+        byKey.getValue(key) += hit
+    }
+    return order.map { key ->
+        val groupHits = byKey.getValue(key)
+        val code = if (key.startsWith("code:")) key.removePrefix("code:") else headingModelCode(groupHits.first().entry)
+        val name = when {
+            // 营销名优先；不在表里时取各条目标题基名里最短的一个（地区注最少的那个，
+            // 如 S9280 的四个标题里「Galaxy S24 Ultra（国行）」的基名就是干净的机型名）。
+            code != null -> ModelCodeNames[code]
+                ?: groupHits.map { baseModelName(it.entry.heading) }.filter { it.isNotBlank() }.minByOrNull { it.length }
+                ?: code
+            else -> stripHeadingRegion(groupHits.first().entry.heading)
+        }
+        val toolOrder = mutableListOf<String>()
+        val fitTokens = mutableMapOf<String, MutableList<String>>()
+        val fitNames = mutableMapOf<String, String>()
+        for (hit in groupHits) {
+            val tokens = modelFitTokens(hit.entry)
+            val existing = fitTokens[hit.toolId]
+            if (existing == null) {
+                fitTokens[hit.toolId] = tokens.toMutableList()
+                fitNames[hit.toolId] = hit.toolName
+                toolOrder += hit.toolId
+            } else {
+                // 同一机型下同一工具的多个条目合并：token 拼接去重（同一构建在
+                // 地区分条里重复出现时只留一份）。
+                existing += tokens.filter { it !in existing }
+            }
+        }
+        // 地区标签：代码后缀判读优先；定不到代码（或后缀判不出）时用标题自己的
+        // 地区括号注（恰好单地区时）——名字里的地区注在下面与这里都不会再以
+        // 括号字样出现，统一进标签盒。
+        val region = code?.let(::modelRegionTag)
+            ?: groupHits.firstNotNullOfOrNull { headingRegionName(it.entry.heading) }
+        val fits = toolOrder.map { id ->
+            ModelToolFit(id, fitNames.getValue(id), modelFitLine(fitTokens.getValue(id)))
+        }
+        ModelResultGroup(key, name, code, region, fits)
+    }
+}
+
+/** 自动配置检测到的本机信息（读取端在 InstallScreen 的 readDeviceInfo，只读 Build 与系统属性，不需要任何权限）。 */
+data class DeviceInfo(
+    val modelCode: String,
+    val marketingName: String?,
+    val pdaBuild: String?,
+    val androidVersion: String,
+    val oneUiVersion: String?,
+)
+
+/**
+ * 从固件字符串里解析 PDA 构建号（纯函数）：三星 PDA 构建号以型号代码去掉「SM-」后的
+ * 短代码开头（如 SM-S938B → S938BXXU4AZL6）。依次在给定的来源串（指纹 / 显示名 / Build.ID）
+ * 里按非字母数字切 token，返回第一个以短代码开头、且比短代码长的 token；找不到返回 null。
+ */
+fun parsePdaBuild(modelCode: String, vararg sources: String?): String? {
+    val short = modelCode.removePrefix("SM-")
+    if (short.isBlank()) return null
+    for (source in sources) {
+        if (source.isNullOrBlank()) continue
+        val token = source.split(Regex("[^A-Za-z0-9]"))
+            .firstOrNull { it.length > short.length && it.startsWith(short) && it.drop(short.length).any { c -> c.isLetterOrDigit() } }
+        if (token != null) return token
+    }
+    return null
+}
+
+/**
+ * One UI 版本显示（纯函数）：三星 ro.build.version.oneui 是编码整数
+ * （90000 = One UI 9、80500 = 8.5、60101 = 6.1.1），直接显示原值就是用户看到的
+ * 「90000」。解码：major = v/10000，minor = (v%10000)/100，patch = v%100；
+ * minor 与 patch 都为 0 只显示 major，只有 minor 非 0 显示 major.minor，
+ * patch 非 0 显示完整三段。已经是点分格式的字符串原样返回；读不到/无法
+ * 解析返回 null（界面走「未读到」的兜底文案）。
+ */
+fun formatOneUiVersion(raw: String?): String? {
+    val value = raw?.trim().orEmpty()
+    if (value.isEmpty()) return null
+    if (value.contains('.')) {
+        // 已经是点分版本号（如 6.1.1）：校验形状后原样用。
+        return if (value.split('.').all { it.isNotEmpty() && it.all { c -> c.isDigit() } }) value else null
+    }
+    val encoded = value.toIntOrNull() ?: return null
+    if (encoded < 10_000) {
+        // 个位数/小整数按主版本原样（如某些机型直接给 "9"）。
+        return if (encoded > 0) encoded.toString() else null
+    }
+    val major = encoded / 10_000
+    val minor = (encoded % 10_000) / 100
+    val patch = encoded % 100
+    return when {
+        patch != 0 -> "$major.$minor.$patch"
+        minor != 0 -> "$major.$minor"
+        else -> "$major"
+    }
+}
+
+/** 自动配置的一条匹配：哪个工具、命中在哪条机型条目、构建号是否被明确列出（强匹配）。 */
+data class ToolMatch(val toolId: String, val toolName: String, val heading: String, val exactBuild: Boolean)
+
+/**
+ * 自动配置的匹配（纯函数）：只看「临时Root」分组里有机型数据的工具。
+ * 机型命中 = 条目标题含型号代码，或构建行里有恰好等于型号代码的 token，或有以短代码
+ * 开头的 PDA token。构建号强匹配 = 构建行里有与本机 PDA 完全相同的 token，或 4 位短号
+ * 恰好是本机 PDA 的结尾（root-my-s24 的短号口径）。机型命中但构建没列出时 exactBuild
+ * 为 false——界面必须如实说「构建未列出」，不能声称支持。强匹配排前面。
+ */
+fun matchDeviceToTools(
+    support: Map<String, List<ToolModelEntry>>,
+    tools: List<InstallerTool>,
+    modelCode: String,
+    pdaBuild: String?,
+): List<ToolMatch> {
+    if (modelCode.isBlank()) return emptyList()
+    val short = modelCode.removePrefix("SM-")
+    val matches = mutableListOf<ToolMatch>()
+    for (tool in tools) {
+        if (tool.category != ToolCategory.RootTool) continue
+        for (entry in support[tool.id].orEmpty()) {
+            val tokens = entry.groups.flatMap { it.builds.split(' ') }.filter { it.isNotBlank() }
+            val modelHit = entry.heading.contains(modelCode, ignoreCase = true) ||
+                tokens.any { it.equals(modelCode, ignoreCase = true) } ||
+                tokens.any { it.length > short.length && it.startsWith(short) }
+            if (!modelHit) continue
+            val exact = pdaBuild != null && tokens.any { token ->
+                token == pdaBuild || (token.length == 4 && pdaBuild.endsWith(token) && token.all { it.isLetterOrDigit() })
+            }
+            matches += ToolMatch(tool.id, tool.name, entry.heading, exact)
+        }
+    }
+    return matches.sortedByDescending { it.exactBuild }
+}
+
+/** 自动配置页的一条前置工具结论：需不需要 + 一句理由。 */
+data class PrerequisiteNeed(val toolName: String, val needed: Boolean, val reason: String)
+
+/**
+ * 推荐路线所需的前置工具（纯函数，依据只来自应用内已有数据，不编造）：
+ * KernelSU 的条目自述「root 由临时Root工具取得，之后在管理器里给字体应用授权」，
+ * 所以只要有临时Root工具命中就需要它；Shizuku 只在被命中的工具自己的步骤/注意
+ * 文本里提到它时才算需要，没提到就写不需要。没有命中时返回空表，页面另行说明。
+ */
+fun autoConfigPrerequisites(matchedTools: List<InstallerTool>): List<PrerequisiteNeed> {
+    if (matchedTools.isEmpty()) return emptyList()
+    val mentionsShizuku = matchedTools.any { tool ->
+        (tool.steps + tool.caution + tool.summary).any { it.contains("Shizuku") }
+    }
+    return listOf(
+        PrerequisiteNeed(
+            "KernelSU",
+            needed = true,
+            reason = "临时Root 工具取得 root 后，在 KernelSU 管理器里给字体安装应用授权；先装好它的管理器 APK（见前置工具）。",
+        ),
+        PrerequisiteNeed(
+            "Shizuku",
+            needed = mentionsShizuku,
+            reason = if (mentionsShizuku) {
+                "上面命中的工具在自己的说明里用到了 Shizuku，先在前置工具里装好并启动。"
+            } else {
+                "命中的工具在自己的说明里没有用到 Shizuku，这条路线靠 root 完成，不需要它。"
+            },
+        ),
+    )
+}
+
+/**
+ * 机型支持二级页：列出某个 Root 工具支持的机型与固件（数据见 ToolModelSupport）。
+ * 搜索已移到安装页主页（跨工具搜，点结果跳到这里）；本页顶栏右端是「显示机型」开关：
+ * 开时纯型号代码标题换成营销名（见 ModelCodeNames），每次进页面默认关。
+ */
 @Composable
 fun InstallToolModels(vm: FontsViewModel, id: String, padding: PaddingValues) {
     val tool = InstallerTools.firstOrNull { it.id == id }
     val entries = ToolModelSupport[id].orEmpty()
+    LaunchedEffect(id) { vm.modelNamesShown = false }
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().contentEdgeFade(),
+        state = vm.toolModelsListState,
         contentPadding = padding.asPagePadding(),
         verticalArrangement = Arrangement.spacedBy(TokiSpacing.lg),
     ) {
@@ -432,7 +1252,7 @@ fun InstallToolModels(vm: FontsViewModel, id: String, padding: PaddingValues) {
         } else {
             item {
                 Text(
-                    "「${tool.name}」支持的机型与固件（数据来自项目设备列表）。",
+                    "支持的机型与固件（数据来自项目设备列表）。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -440,8 +1260,36 @@ fun InstallToolModels(vm: FontsViewModel, id: String, padding: PaddingValues) {
             items(entries) { entry ->
                 Surface(shape = TokiCardShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(TokiSpacing.xl), verticalArrangement = Arrangement.spacedBy(TokiSpacing.sm)) {
-                        Text(entry.heading, style = MaterialTheme.typography.titleMedium)
-                        Text(entry.body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // 每台机三段（用户定稿格式）：标题（营销名或代码，随〈显示机型〉开关）
+                        // → 第二行 = 地区标签盒 + 标题里没出现的那个标识（开关开时是代码、
+                        // 关时是营销名；两者皆无则整行不出）→ 固件 token 行（与搜索页同一
+                        // 换算：内核/KMI 转 OneUI，无构建时是裸 OneUI{n}；本页是完整清单，
+                        // 不做 6 个截断）。只有事实性限定语、换不出版本的组（如「GhostLock
+                        // 精确匹配」）原样保留成行，不替它编版本。
+                        val (headingText, regions) = modelHeadingDisplay(entry.heading, vm.modelNamesShown)
+                        Text(headingText, style = MaterialTheme.typography.titleMedium)
+                        val entryCode = entryModelCodes(entry).singleOrNull() ?: entryModelCodes(entry).firstOrNull()
+                        val otherId = if (vm.modelNamesShown) entryCode else entryCode?.let { ModelCodeNames[it] }
+                        if (regions.isNotEmpty() || !otherId.isNullOrBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(TokiSpacing.sm),
+                            ) {
+                                regions.forEach { RegionTagChip(it) }
+                                if (!otherId.isNullOrBlank()) {
+                                    Text(otherId, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        val tokens = modelFitTokens(entry)
+                        if (tokens.isNotEmpty()) {
+                            Text(tokens.joinToString(" "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        entry.groups.forEach { group ->
+                            if (group.label.isNotBlank() && fitGroupPrefix(group.label) == null) {
+                                Text(group.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }

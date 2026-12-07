@@ -150,7 +150,8 @@ fun TokiCircleIconChip(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val content = MaterialTheme.colorScheme.onSurface
-    TokiLongPressLabel(label, modifier) {
+    // 顶栏按钮的长按标签一律出在按钮下方（用户要求），不挡顶栏也不出屏幕。
+    TokiLongPressLabel(label, modifier, below = true) {
         Box(
             Modifier
                 .size(56.dp)
@@ -193,7 +194,8 @@ fun TokiHeaderAvatarButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val content = MaterialTheme.colorScheme.onSurface
-    TokiLongPressLabel(label, modifier) {
+    // 顶栏按钮的长按标签一律出在按钮下方（用户要求），不挡顶栏也不出屏幕。
+    TokiLongPressLabel(label, modifier, below = true) {
         Box(
             Modifier
                 .size(48.dp)

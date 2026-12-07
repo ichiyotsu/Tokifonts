@@ -42,7 +42,7 @@ class CatalogTest {
         val catalog = Catalog.parse(File("src/main/assets/catalog.json").readText())
         val pingfang = catalog.family("pingfang-sc")!!
         val initial = pingfang.initialFace()!!
-        // 一个都没下载：退回默认 face，此时它只作“下载预览”的目标，不渲染真实字形
+        // 一个都没缓存：退回默认 face，它是静默缓存拉取的目标；拉到之前不渲染真实字形
         assertEquals(initial.id, pingfang.previewFace(emptySet())!!.id)
         // 只下了另一个字重：预览必须用已下载的那个文件的字形，而不是默认 face
         val other = pingfang.faces.first { it.id != initial.id }
@@ -54,14 +54,8 @@ class CatalogTest {
         assertEquals(null, catalog.family("breeze-sans")!!.previewFace(all))
     }
 
-    @Test fun previewPresetsCoverScripts() {
-        assertTrue(PREVIEW_PRESETS.size >= 5)
-        assertTrue(PREVIEW_PRESETS.all { it.first.isNotBlank() && it.second.isNotBlank() })
-        val texts = PREVIEW_PRESETS.map { it.second }
-        assertTrue(texts.any { it.contains('永') && it.contains('，') })
-        assertTrue(texts.any { it.contains('體') && it.contains('体') })
-        assertTrue(texts.any { it.contains('A') && it.contains('a') && it.contains('Z') && it.contains('z') })
-        assertTrue(texts.any { it.contains('0') && it.contains('9') && it.contains('？') })
-        assertTrue(texts.any { it.contains('あ') || it.contains('ア') })
+    @Test fun singleDefaultPreviewText() {
+        // 全应用只有一个内建预览文本（用户指定）：旧的 PREVIEW_PRESETS 多语言预设已删除。
+        assertEquals("The quick brown fox jumps over the lazy dog.", DEFAULT_PREVIEW)
     }
 }

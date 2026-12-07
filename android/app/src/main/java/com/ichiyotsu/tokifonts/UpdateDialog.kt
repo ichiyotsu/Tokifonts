@@ -1,77 +1,171 @@
 package com.ichiyotsu.tokifonts
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
+/**
+ * 新版本提醒（照 TokiMusic 的 UpdateDialog/UpdatePrompt 重写）：底部弹窗，
+ * 不自动下载——当前版本 → 新版本、更新说明全文（限高 280dp 可滚动，不截断）、
+ * 安装包大小、「立即更新」/「稍后再说」。点「立即更新」后先确认「安装未知
+ * 应用」权限（没有就跳系统设置页 + Toast，不下载），再流式下载：按钮区换成
+ * 真实字节进度（占位高与按钮同为 56dp，弹窗不跳高），下完关弹窗并调起系统
+ * 安装器。下载状态由 UpdatePrompt 自己持有（与 TokiMusic 同构），ViewModel
+ * 只负责检查与 offer 的有无。弹窗宽度按本 App 面板规则：内容居中限宽 640dp。
+ */
+
+/** 下载进度占比（纯函数，照 TokiMusic）：总字节未知（≤0）时返回 null，UI 显示不确定进度条；已知时钳制到 0..1。 */
+fun downloadProgressFraction(downloadedBytes: Long, totalBytes: Long): Float? =
+    if (totalBytes <= 0) null
+    else (downloadedBytes.coerceAtLeast(0).toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+
+/** 下载进度文案（纯函数，照 TokiMusic）：已知总量时「NN% · 已下载 / 总量」，未知时只报已下载量。 */
+fun downloadProgressText(downloadedBytes: Long, totalBytes: Long): String {
+    val done = downloadedBytes.coerceAtLeast(0).toSizeLabel()
+    val fraction = downloadProgressFraction(downloadedBytes, totalBytes)
+        ?: return "已下载 $done"
+    return "${(fraction * 100).toInt()}% · $done / ${totalBytes.toSizeLabel()}"
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun UpdateDialog(vm: FontsViewModel) {
+fun UpdatePrompt(release: LatestRelease, currentVersion: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        val file = vm.pendingUpdate
-        if (file != null && context.packageManager.canRequestPackageInstalls()) {
-            AppUpdate.install(context, file)
-        } else if (file != null) {
-            // 只有手里真有待安装文件、却没拿到授权时才提示；授权往返期间状态已变（file 为 null）时静默。
-            vm.flash("需要允许安装未知应用才能安装更新")
-        }
-    }
-    val offer = vm.updateOffer ?: return
-    AlertDialog(
-        onDismissRequest = vm::dismissUpdate,
-        title = { Text("发现新版本 ${offer.version}") },
-        text = {
-            Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                Text(offer.notes.ifBlank { "这个版本没有附带说明。" }, style = MaterialTheme.typography.bodyMedium)
-                if (vm.updateDownloading) {
-                    LinearProgressIndicator(progress = { vm.updateProgress }, modifier = Modifier.fillMaxWidth())
-                    Text("正在下载 ${(vm.updateProgress * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+    val scope = rememberCoroutineScope()
+    var downloading by remember { mutableStateOf(false) }
+    var downloadError by remember { mutableStateOf(false) }
+    var downloadedBytes by remember { mutableLongStateOf(0L) }
+    var totalBytes by remember { mutableLongStateOf(-1L) }
+    val sheetState = rememberModalBottomSheetState()
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.fillMaxWidth().widthIn(max = 640.dp)
+                    .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(TokiSpacing.sm),
+            ) {
+                val testVersion = isTestVersion(release.version)
+                Text(
+                    if (testVersion) "发现测试版本 ${release.version}" else "发现新版本 ${release.version}",
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                Text(
+                    "当前版本 $currentVersion → ${if (testVersion) "测试版本" else "新版本"} ${release.version}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // 更新说明全文：限高 280dp，超出滚动看全（不截断）。
+                Box(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                    Text(
+                        release.notes.ifBlank { "这个版本没有附带说明。" },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val file = vm.pendingUpdate
-                    when {
-                        file == null -> vm.downloadUpdate()
-                        !context.packageManager.canRequestPackageInstalls() -> {
-                            permission.launch(
-                                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")),
+                release.apkSizeBytes?.let {
+                    Text(
+                        "安装包大小 ${it.toSizeLabel()}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (downloadError) {
+                    Text(
+                        "下载失败，请稍后重试",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (downloading) {
+                        Column(
+                            Modifier.fillMaxWidth().height(56.dp),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            val fraction = downloadProgressFraction(downloadedBytes, totalBytes)
+                            if (fraction != null) {
+                                LinearProgressIndicator(
+                                    progress = { fraction },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                            Text(
+                                downloadProgressText(downloadedBytes, totalBytes),
+                                Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        else -> AppUpdate.install(context, file)
+                    } else {
+                        Button(
+                            onClick = {
+                                val apkUrl = release.apkUrl
+                                if (apkUrl.isNullOrEmpty()) {
+                                    downloadError = true
+                                    return@Button
+                                }
+                                if (!UpdateInstaller.canInstallPackages(context)) {
+                                    UpdateInstaller.openUnknownSourcesSettings(context)
+                                    Toast.makeText(context, "请允许安装未知应用，回来后点「立即更新」", Toast.LENGTH_LONG).show()
+                                    return@Button
+                                }
+                                downloading = true
+                                downloadError = false
+                                downloadedBytes = 0L
+                                totalBytes = -1L
+                                scope.launch {
+                                    val apk = UpdateInstaller.downloadApk(context, apkUrl, release.version, release.sha256) { done, total ->
+                                        downloadedBytes = done
+                                        totalBytes = total
+                                    }
+                                    downloading = false
+                                    if (apk != null) {
+                                        onDismiss()
+                                        UpdateInstaller.installApk(context, apk)
+                                    } else {
+                                        downloadError = true
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(56.dp),
+                        ) {
+                            Text("立即更新", style = MaterialTheme.typography.titleMedium)
+                        }
                     }
-                },
-                enabled = !vm.updateDownloading,
-            ) {
-                Text(if (vm.pendingUpdate == null) "下载并安装" else "安装")
+                    TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                        Text("稍后再说")
+                    }
+                }
             }
-        },
-        dismissButton = {
-            if (vm.updateDownloading) {
-                // 下载中：次按钮是“取消下载”，只停下载、弹窗保持打开，之后可立刻重新点“下载并安装”。
-                // 下载中按返回键/点弹窗外走 onDismissRequest，那边同样会顺带停掉下载再关弹窗。
-                TextButton(onClick = vm::cancelUpdateDownload) { Text("取消下载") }
-            } else {
-                TextButton(onClick = vm::dismissUpdate) { Text("以后再说") }
-            }
-        },
-    )
+        }
+    }
 }

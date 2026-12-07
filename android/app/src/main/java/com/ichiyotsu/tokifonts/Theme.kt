@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
@@ -16,6 +17,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -153,11 +155,27 @@ private fun symbolFont(fill: Int, weight: Int) = symbolFonts.getOrPut(fill * 100
 fun Symbol(
     name: String,
     modifier: Modifier = Modifier,
+    // 保留参数只为兼容既有调用点：矢量图标没有 FILL 轴，选中态历来由容器
+    // 的 pill 背景与着色承担（与 TokiMusic 的底栏同款——同一个 Rounded
+    // 图标两态共用），本参数对映射表内的图标不再改变字形。
     filled: Boolean = false,
     size: Dp = 24.dp,
     tint: Color = LocalContentColor.current,
-    weight: Int = 400,
+    // 只剩字体回退路径在用（映射表外的名字）：Symbols 字形在 wght 200 仍
+    // 完整可读，再低小尺寸下笔画开始发虚，所以回退字重定在 200。
+    weight: Int = 200,
 ) {
+    val vector = RoundedIconByName[name]
+    if (vector != null) {
+        Icon(
+            imageVector = vector,
+            contentDescription = null,
+            modifier = modifier.size(size),
+            tint = tint,
+        )
+        return
+    }
+    // 回退：映射表里没有的名字才走 Material Symbols 字体字形（见 Icons.kt）。
     val fill by animateFloatAsState(if (filled) 1f else 0f, label = "fill")
     Text(
         name,

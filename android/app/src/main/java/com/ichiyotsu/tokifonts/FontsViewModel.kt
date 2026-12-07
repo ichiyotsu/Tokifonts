@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -26,8 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 
-const val DEFAULT_PREVIEW = "天地玄黄，宇宙洪荒\nThe quick brown fox jumps over the lazy dog\n0123456789"
-const val AUTO_PREVIEW_BYTES = 4_500_000L
+const val DEFAULT_PREVIEW = "The quick brown fox jumps over the lazy dog."
 
 sealed interface FaceStatus {
     data object Absent : FaceStatus
@@ -60,8 +60,63 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
     var backdropBlur by mutableStateOf(true)
     var previewText by mutableStateOf(DEFAULT_PREVIEW)
     var previewOverrides by mutableStateOf<Map<String, String>>(emptyMap())
-    var query by mutableStateOf(savedState["query"] ?: "")
-    var searchOpen by mutableStateOf(savedState["searchOpen"] ?: false)
+    /**
+     * 字体库筛选面板的开关：面板本体由 TokiApp 骨架画在内容根（hazeSource）之外
+     *（与搜索面板同落位），开关状态必须放 ViewModel，LibraryScreen 只管点开。
+     * 不进 savedState。
+     */
+    var libraryFiltersOpen by mutableStateOf(false)
+    /**
+     * 字体页悬浮工具区（筛选 / 计数 / 视图切换三颗药丸 + 激活 chips 行）的实测高度：
+     * 工具区本体由 TokiApp 骨架画在内容根（hazeSource）之外（磨砂采样要求，见
+     * TokiApp 的工具区块注释），高度在那边量完写这里，LibraryScreen 的列表按它
+     * 算顶部内容边距，第一行不被工具区压住。不进 savedState。
+     */
+    var libraryToolbarHeight by mutableStateOf(48.dp)
+    /** 安装页主页的机型搜索状态：开关钮在顶栏、搜索框在页里，所以放 ViewModel。不进 savedState。 */
+    var installSearchOpen by mutableStateOf(false)
+    var installSearchQuery by mutableStateOf("")
+    /** 机型支持页的「显示机型」开关：开时纯型号代码标题换成营销名（映射表在 InstallSolutions）。每次进机型页重置为关。 */
+    var modelNamesShown by mutableStateOf(false)
+    /** 安装页三个板块的收起状态（板块 key 集合）；默认全展开。 */
+    var collapsedInstallSections by mutableStateOf<Set<String>>(emptySet())
+    fun toggleInstallSection(key: String) {
+        collapsedInstallSections = if (key in collapsedInstallSections) collapsedInstallSections - key else collapsedInstallSections + key
+    }
+    // 滚动位置：一级页的列表状态统一放 ViewModel——页面切换是手动换页（AnimatedContent），
+    // 一级页离开组合后局部 remember 的滚动状态就丢了，返回时列表回到顶部（用户反馈）。
+    // 放这里与 tab/installPage 等导航状态同寿命，进二级页再回来位置还在。
+    val installListState = androidx.compose.foundation.lazy.LazyListState()
+    val libraryListState = androidx.compose.foundation.lazy.LazyListState()
+    val librarySectionRowState = androidx.compose.foundation.lazy.LazyListState()
+    val libraryGridState = androidx.compose.foundation.lazy.grid.LazyGridState()
+    /** 字体库视图模式：0 = 列表（Google Fonts 式发丝线行），1 = 网格。 */
+    var libraryViewMode by mutableStateOf(0)
+    /** 字体库筛选（下载状态）：0 = 全部，1 = 已下载，2 = 未下载。来源/分类筛选仍走 groupId/sectionId。 */
+    var libraryDownloadedFilter by mutableStateOf(0)
+    /** 字体库语言筛选：书写系统 / 语言 / 分类（数据见 FamilyLanguageData），null = 未启用。 */
+    var libraryScriptFilter by mutableStateOf<String?>(null)
+    var libraryLanguageFilter by mutableStateOf<String?>(null)
+    var libraryCategoryFilter by mutableStateOf<String?>(null)
+    /** 筛选面板的预览覆盖文字：非空时列表预览行用它（仍按各族自身字体渲染），空 = 用全局/单族预览。 */
+    var libraryPreviewOverride by mutableStateOf("")
+    /** 字体库列表预览字号（sp）：筛选面板的滑杆调它，默认 30（网格按比例缩小）。 */
+    var libraryPreviewSizeSp by mutableIntStateOf(30)
+
+    /** 清除字体库全部筛选与预览覆盖（筛选面板「重置」与激活 chips 行的「清除」共用）。 */
+    fun clearLibraryFilters() {
+        libraryDownloadedFilter = 0
+        libraryScriptFilter = null
+        libraryLanguageFilter = null
+        libraryCategoryFilter = null
+        libraryPreviewOverride = ""
+        sectionId = "all"
+        setGroup("all")
+    }
+    val toolReleasesListState = androidx.compose.foundation.lazy.LazyListState()
+    val toolModelsListState = androidx.compose.foundation.lazy.LazyListState()
+    val settingsScrollState = androidx.compose.foundation.ScrollState(0)
+    val settingsStorageScrollState = androidx.compose.foundation.ScrollState(0)
     var groupId by mutableStateOf(savedState["groupId"] ?: "all")
     var sectionId by mutableStateOf(savedState["sectionId"] ?: "all")
     var tab by mutableIntStateOf(savedState["tab"] ?: 0)
@@ -69,12 +124,9 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
     var installPage by mutableStateOf(savedState["installPage"] ?: "fonts")
     /** 设置页的二级页面："main" 索引 / "general" 通用 / "storage" 存储 / "files" 字体文件管理 / "about" 关于。 */
     var settingsPage by mutableStateOf(savedState["settingsPage"] ?: "main")
-    var updateOffer by mutableStateOf<UpdateOffer?>(null)
+    /** 更新提醒（TokiMusic 机制）：检查只负责填充 offer，下载状态归 UpdatePrompt 自己持有。 */
+    var updateOffer by mutableStateOf<LatestRelease?>(null)
     var updateChecking by mutableStateOf(false)
-    var updateDownloading by mutableStateOf(false)
-    var updateProgress by mutableFloatStateOf(0f)
-    var pendingUpdate by mutableStateOf<File?>(null)
-        private set
     private var updateDismissed = false
     var message by mutableStateOf<String?>(null)
     /** 每次 flash 自增：同一条文案连发两次也不会被 LaunchedEffect 当成“没变”丢掉。 */
@@ -108,15 +160,13 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
         previewOverrides = decodeOverrides(prefs.getString(KEY_PREVIEW_OVERRIDES, null))
         viewModelScope.launch {
             // 导航状态写进 SavedStateHandle：进程被杀后回来，tab、详情页、搜索、筛选都还在。
-            snapshotFlow { listOf(tab, openFamilyId, installPage, settingsPage, query, groupId, sectionId, searchOpen) }.collect {
+            snapshotFlow { listOf(tab, openFamilyId, installPage, settingsPage, groupId, sectionId) }.collect {
                 savedState["tab"] = tab
                 savedState["openFamilyId"] = openFamilyId
                 savedState["installPage"] = installPage
                 savedState["settingsPage"] = settingsPage
-                savedState["query"] = query
                 savedState["groupId"] = groupId
                 savedState["sectionId"] = sectionId
-                savedState["searchOpen"] = searchOpen
             }
         }
         loadCatalog()
@@ -248,87 +298,25 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
     }
 
     fun checkUpdate(manual: Boolean) {
-        if (updateChecking || updateDownloading) return
-        // 已有下载好待安装的更新时不再重查：旋转重建会重跑启动检查，成功回调会清掉
-        // pendingUpdate，用户就得把同一个 APK 再下载一遍。
-        if (pendingUpdate != null) return
+        if (updateChecking) return
         if (!manual && updateDismissed) return
         if (manual) updateDismissed = false
         updateChecking = true
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val offer = AppUpdate.latest(BuildConfig.VERSION_NAME)
-                onMain {
-                    updateChecking = false
-                    pendingUpdate = null
-                    if (offer == null) {
-                        updateOffer = null
-                        if (manual) flash("已是最新版本")
-                    } else {
-                        updateOffer = offer
-                    }
-                }
-            } catch (error: Throwable) {
-                onMain {
-                    updateChecking = false
-                    if (manual) flash(error.message ?: "检查更新失败")
-                }
+        viewModelScope.launch {
+            val result = AppUpdate.check(BuildConfig.VERSION_NAME)
+            updateChecking = false
+            when (result) {
+                is UpdateCheckResult.UpdateAvailable -> updateOffer = result.release
+                UpdateCheckResult.UpToDate -> if (manual) flash("已是最新版本")
+                UpdateCheckResult.Failed -> if (manual) flash("检查更新失败，请稍后重试")
             }
         }
     }
 
+    /** 关掉更新提醒：本次启动内不再自动弹（手动检查会重置这个标记）。下载由 UpdatePrompt 自己持有，这里没有要取消的下载。 */
     fun dismissUpdate() {
-        // 下载进行中关弹窗（点“以后再说”或点弹窗外）＝顺带取消下载：不停的话连接还在，
-        // 后台会继续把更新包下完，白耗流量。状态复位由下载协程的取消分支完成。
-        // 已下完待安装时 updateDownloading 已是 false，这里不会碰 pendingUpdate，
-        // 那个包该留着等用户回来点“安装”，不能因为关一次弹窗就删掉。
-        if (updateDownloading) AppUpdate.cancelDownload()
         updateDismissed = true
         updateOffer = null
-    }
-
-    /** 弹窗里点“取消下载”：只掐下载，弹窗保持打开，取消完成后可立刻重新下载。不弹任何提示。 */
-    fun cancelUpdateDownload() {
-        if (!updateDownloading) return
-        AppUpdate.cancelDownload()
-    }
-
-    fun downloadUpdate() {
-        val offer = updateOffer ?: return
-        if (updateDownloading) return
-        // 必须同步置位（和 checkUpdate 一样）：置位若放进协程的 onMain 里，连点两次时
-        // 第二次的入口检查会在标志生效前通过，两个协程会并发写同一个 APK 文件。
-        updateDownloading = true
-        updateProgress = 0f
-        // LAZY + jobRef 回填（与字体下载同款）：先登记再 start，
-        // 这样取消之后，迟到的成功/失败回调都能凭 jobRef 认出“已经取消了”，不会再把状态写回去。
-        var jobRef: Job? = null
-        val job = viewModelScope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
-            try {
-                val file = File(getApplication<Application>().cacheDir, "updates/${offer.assetName}")
-                AppUpdate.download(offer, file) { progress -> onMain { updateProgress = progress } }
-                onMain {
-                    if (jobRef?.isCancelled == false) {
-                        pendingUpdate = file
-                        updateDownloading = false
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                // 用户取消：AppUpdate 已把连接掐断并删掉残包，这里只复位状态，不弹“下载失败”。
-                onMain {
-                    updateDownloading = false
-                    updateProgress = 0f
-                }
-                throw cancelled
-            } catch (error: Throwable) {
-                onMain {
-                    updateDownloading = false
-                    if (jobRef?.isCancelled == false) flash(error.message ?: "下载更新失败")
-                }
-            }
-        }
-        jobRef = job
-        job.start()
     }
 
     /**
@@ -559,8 +547,6 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
 
     fun share(face: FontFace) = runCatching { store.share(face) }.onFailure { flash(it.message ?: "无法分享") }
 
-    fun openWith(face: FontFace) = runCatching { store.openWith(face) }.onFailure { flash(it.message ?: "没有可以打开字体的应用") }
-
     fun cachedTypeface(face: FontFace, wght: Int?): Typeface? = typefaces.get(typeKey(face, wght))
 
     suspend fun typefaceFor(face: FontFace, wght: Int?): Typeface? = withContext(Dispatchers.IO) {
@@ -585,50 +571,15 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
         built
     }
 
-    // ---- 已装字体模块卸载（最小入口）----
-    /**
-     * 0.1.8/0.1.9 换字体功能已移除后保留的最小入口：只删已装的 Inter 模块，
-     * 不含任何字体生成 / 下载逻辑。模块目录见 [InstalledModule.MODULE_DIR]。
-     */
-    /** 卸载进行中（按钮禁用）。 */
-    var uninstallWorking by mutableStateOf(false)
-        private set
-    /** 卸载后 zygote 重启没确认时为 true：界面把“重启手机”顶到前面。 */
-    var uninstallNeedsReboot by mutableStateOf(false)
+    // ---- 设备字体文件（设置 → 存储 → 设备字体文件）----
+    /** 最近一次扫描到的设备字体文件（Download 目录下、MediaStore 对本应用可见的字体文件）。 */
+    var deviceFontFiles by mutableStateOf<List<FontStore.DeviceFontFile>>(emptyList())
         private set
 
-    /** 卸载已装的 Inter 字体模块：su 删模块目录 + 软重启 zygote，恢复原厂字体。 */
-    fun uninstallInstalledModule() {
-        if (uninstallWorking) return
-        uninstallWorking = true
-        uninstallNeedsReboot = false
+    /** 进入设备字体文件页时重新扫描，保证列表反映当下状态。 */
+    fun refreshDeviceFontFiles() {
         viewModelScope.launch {
-            val installed = runCatching { InstalledModule.isInstalled() }.getOrDefault(false)
-            if (!installed) {
-                uninstallWorking = false
-                flash("没有检测到已安装的字体模块")
-                return@launch
-            }
-            val outcome = runCatching { InstalledModule.uninstall() }.getOrNull()
-            uninstallWorking = false
-            when {
-                outcome == null -> flash("卸载失败：无法执行卸载命令，请检查 root 授权后重试")
-                !outcome.moduleRemoved -> flash(outcome.error ?: "卸载失败")
-                outcome.zygoteOk -> flash("已卸载：模块已删除并软重启，系统字体已恢复")
-                else -> {
-                    uninstallNeedsReboot = true
-                    flash(outcome.error ?: "模块已删，但软重启没确认，请重启手机")
-                }
-            }
-        }
-    }
-
-    /** 卸载后软重启未生效时的备选：重启手机。 */
-    fun rebootPhone() {
-        viewModelScope.launch {
-            InstalledModule.reboot().let { error ->
-                if (error != null) flash(error)
-            }
+            deviceFontFiles = withContext(Dispatchers.IO) { store.scanDeviceFontFiles() }
         }
     }
 

@@ -1,6 +1,5 @@
 package com.ichiyotsu.tokifonts
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,12 +23,5 @@ class AppUpdateTrackTest {
     @Test fun otherTagsIgnored() {
         assertFalse(AppUpdate.isMainTrackTag("0.1.10"))
         assertFalse(AppUpdate.isMainTrackTag(""))
-    }
-
-    @Test fun proAssetFileNameVersion() {
-        // Pro 资产名 TokiFontsPro-0.1.0.apk 里也能抠出版本号（共用 fromFileName），
-        // 但 Main 轨不会去下它——分轨靠 tag 前缀，不靠资产名。
-        assertEquals("0.1.0", VersionNames.fromFileName("TokiFontsPro-0.1.0.apk"))
-        assertEquals("0.1.10", VersionNames.fromFileName("TokiFonts-0.1.10.apk"))
     }
 }

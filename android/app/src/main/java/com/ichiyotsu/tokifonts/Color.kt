@@ -8,11 +8,15 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.materialkolor.dynamiccolor.MaterialDynamicColors
 import com.materialkolor.hct.Hct
 import com.materialkolor.scheme.SchemeTonalSpot
@@ -161,4 +165,33 @@ private fun ColorScheme.withDarkContrast(): ColorScheme {
 fun tokiPageBackground(): Brush {
     val scheme = MaterialTheme.colorScheme
     return Brush.verticalGradient(listOf(scheme.surfaceContainer, scheme.surface))
+}
+
+/**
+ * 全 App 共享的内容边缘淡出：滚动内容在顶边与底边柔和溶入页面背景
+ * （上沿溶向渐变的起始色 surfaceContainer，下沿溶向终止色 surface，
+ * 与 [tokiPageBackground] 的两端严丝合缝；深浅色都走同一套主题色，自动跟随）。
+ * 只在绘制阶段盖一层四段渐变，不拦截触摸、不改变布局；淡出高度 48dp
+ * （约一行），滚动路径上不做每帧分配（画刷按尺寸在绘制时生成，与既有
+ * horizontalEdgeFade 同一做法）。挂在主脚手架内每个滚动内容区上：
+ * 字体库列表/网格、安装主页与各二级页、设置各页、详情页等。
+ */
+@Composable
+fun Modifier.contentEdgeFade(fadeHeight: Dp = 48.dp): Modifier {
+    val topColor = MaterialTheme.colorScheme.surfaceContainer
+    val bottomColor = MaterialTheme.colorScheme.surface
+    return drawWithContent {
+        drawContent()
+        if (size.height <= 0f) return@drawWithContent
+        val fade = fadeHeight.toPx().coerceAtMost(size.height / 3f)
+        val f = fade / size.height
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to topColor,
+                f to topColor.copy(alpha = 0f),
+                (1f - f) to bottomColor.copy(alpha = 0f),
+                1f to bottomColor,
+            ),
+        )
+    }
 }
