@@ -159,7 +159,7 @@ internal val InstallerTools = listOf(
         repo = "RiosWesley/SamTimer",
         steps = listOf(
             "先确认机型和固件在覆盖范围内：它面向三星 One UI 9.0 / 内核 6.1.162，载荷按构建号定标，构建号对不上就不要用。",
-            "到它的 GitHub 仓库读说明。公共载荷（libtimer）覆盖 EZIF / EZJ1，其他构建号用单独的 per-target 载荷（如 S9280ZCS6DZJ3、S721BXXUEEZIF）。",
+            "到它的 GitHub 仓库读说明。公共载荷（libtimer）覆盖 EZIF / EZJ1。",
             "它只负责临时 root 这一步：拿到 root 后按链路加载 KernelSU，重启后失效，下次开机要重新跑。",
             "字体仍然要交给 SamFonts 或 zFont 这类安装器安装，SamTimer 本身不装字体。",
         ),
@@ -274,7 +274,7 @@ internal val InstallerTools = listOf(
             "打开 SamFonts，按应用里的字体方式来。没有 root 时先试它提供的普通方式；已经跑着 Shizuku 时，再在应用里改用 Shizuku 并授权。",
             "选中字体并安装。然后到系统设置的显示、字体大小和样式里切换。",
         ),
-        caution = "只在部分三星 One UI 上有效。系统更新可能让这种方法失效。不要给不认识的字体包超出需要的权限。",
+        caution = "只在部分三星 One UI 上有效。系统更新可能让这种方法失效。三星已在 2026 年 10 月从服务端关闭 Knox 审批（开发者在 v4.2.1 说明中自述）：此后非 root 方式的新装与重新审批会被拒绝，已审批的安装不受影响，root 与 Shizuku 方式也不受影响。不要给不认识的字体包超出需要的权限。",
     ),
     InstallerTool(
         id = "zfont",
@@ -292,7 +292,7 @@ internal val InstallerTools = listOf(
             "按手机品牌选对应的应用方式。zFont 的说明把 Shizuku 写成 Android 12 以后比较稳的一种文件处理方式。",
             "先预览，再应用。应用之后到系统的字体设置里确认。",
         ),
-        caution = "不同品牌的步骤不一样，系统更新后可能失效。不要从官网和这个 GitHub 仓库以外的镜像站下载 zFont。",
+        caution = "不同品牌的步骤不一样，系统更新后可能失效。社区实测：旧方式在 One UI 8.5 / 2026 年 3 月补丁后失效；3.9.2.3 起的新方式在 One UI 8–9 上有可用报告。不要从官网和这个 GitHub 仓库以外的镜像站下载 zFont。",
     ),
 )
 
@@ -487,8 +487,12 @@ fun InstallToolReleases(vm: FontsViewModel, id: String, padding: PaddingValues) 
     }
 }
 
-/** 机型支持页的一组：一个版本标签行（如「OneUI9」）加一行空格分隔的构建号；标签为空表示不显示版本行。 */
-data class ToolModelGroup(val label: String, val builds: String)
+/**
+ * 机型支持页的一组：一个版本标签行（如「OneUI9」）加一行空格分隔的构建号；标签为空表示不显示版本行。
+ * [community] 为 true 表示这组是社区已验证支持（非该工具的官方清单）：它生成的固件
+ * token 一律带「-CE*」后缀（用户 2026-12-07 定），含这类组的机型支持页会出一行脚注说明。
+ */
+data class ToolModelGroup(val label: String, val builds: String, val community: Boolean = false)
 
 /** 机型支持页的一行：一个机型一条，标题是机型名，标题下按版本从新到旧重复「版本行 + 构建行」。 */
 data class ToolModelEntry(val heading: String, val groups: List<ToolModelGroup>)
@@ -508,9 +512,14 @@ data class ToolModelEntry(val heading: String, val groups: List<ToolModelGroup>)
  *   版本的行，构建行用来源的构建号后 4 位短号；没标注的行排在最后、省略版本行，构建行写完整
  *   固件构建号（Fold6 国行一行写的是共用 DZF2，照抄）。一行覆盖两个构建号（如 EZJB / EZJD）
  *   时拆开并列；S25 的 CZG1 一行三机型拆成三条。
- * - samtimer：项目里没有 SamTimer 的独立机型表，以下三条只来自 rms24-readme.md 里关于 SamTimer 的
- *   引擎与 per-target 记载（公共 libtimer 载荷、targets/S9280ZCS6DZJ3、targets/S721BXXUEEZIF），
- *   三条在来源里都标注 One UI 9.0。
+ * - samtimer：2026-12-07 按用户裁定改用 SamTimer 自家数据（此前三条借自 root-my-s24 的
+ *   记载，已删）。官方口径：上游实测 S921N（One UI 9、内核 6.1.162、无构建号，构建行
+ *   只放型号代码、token 是裸 OneUI9）与 fork 实测 S928B 的 EZIF（fork README 标
+ *   OneUI8、社区索引标 OneUI9，两处不一致，按 README 取 OneUI8）。社区已验证（组带
+ *   community 标记、token 加 -CE*）：S928B 的 EZJ1（XDA 用户确认、fork 维护者 README
+ *   转述）与 EZK1（社区修改版 SamTimer-v1.6.3-ezk1，XDA 帖 4807764 多条成功报告、
+ *   亦有失败报告）；A556E 的 EZJ1 是社区 port「SamTimer-a55x」的逐构建载荷（原版
+ *   SamTimer 在 A556E 上有实测失败记录，故该条带「社区 port 版」限定行）。
  * - time-my-galaxy：MocLG/Time-My-Galaxy 仓库 README「Supported builds」的 20 个构建与 payloads/
  *   目录逐一核对无出入，按 profile.json 的 model 字段分组成一条一个型号；仓库不给 One UI
  *   版本，按内核 release 分组（新到旧），版本行写「内核 <release>」（取 profile 的
@@ -547,15 +556,24 @@ data class ToolModelEntry(val heading: String, val groups: List<ToolModelGroup>)
  *   6.12.69-android16-6 / Android 17 / 2026-09-05 补丁，作者实测）加同仓库
  *   app/src/main/jni/ko/ 的 8 个预置模块（与 DirtyFrag 同名同组）。不把家族规则
  *   扩写成机型清单。
+ * - 社区已验证增量（2026-12-07 用户裁定补入；组带 community 标记、token 加 -CE*，
+ *   逐条出处见 ~/workspace/work/community-verified-sweep/REPORT.md）：rootmygalaxy 的
+ *   F966B BZG3、X710 EZF1、S9360 CZG1（并入原条目）与 F9360、F946B、G990B、
+ *   S9310 CZF1（带「多次重启后失效」限定）、X916B（带「仅 shell 链路」限定）；
+ *   root-my-s24 的 S9280 EZIF/EZJ1、S921E DZIF 与 F9580 型号坐实（S921W 因上游
+ *   README 构建串 S921USQU6EZIF 与 W 后缀矛盾、2026-12-07 复核原文未解，不入）；
+ *   rootmygalaxy-ultra 的 S948N BZIG（二手转述）；dirtyfrag 的社区机型报告一组
+ *   （A576B / F966U / S931B / A346M / S176V，证据分级见 dirtyfrag 条目内注）。
+ *   rootmygalaxy-next、time-my-galaxy、galaxycrash、ghostsam 经清扫无可落增量。
  */
 val ToolModelSupport: Map<String, List<ToolModelEntry>> = mapOf(
     "rootmygalaxy" to listOf(
         ToolModelEntry("Galaxy S25 series", listOf(ToolModelGroup("内核 6.6.98", "SM-S9310 SM-S931B SM-S931N SM-S931Q SM-S931U SM-S931U1 SM-S931W SM-S931Z SC-51F SCG31 SM-S936B SM-S936N SM-S936U SM-S936U1 SM-S936W SM-S937B SM-S937N SM-S937U SM-S937U1 SM-S937W SM-S9380 SM-S938B SM-S938N SM-S938Q SM-S938U SM-S938U1 SM-S938W SM-S938Z SC-52F SCG32"))),
-        ToolModelEntry("Galaxy S25+", listOf(ToolModelGroup("内核 6.6.98", "SM-S9360"))),
+        ToolModelEntry("Galaxy S25+", listOf(ToolModelGroup("内核 6.6.98", "SM-S9360"), ToolModelGroup("内核 6.6.98", "S9360ZCSCCZG1", community = true))),
         ToolModelEntry("Galaxy S25 Edge", listOf(ToolModelGroup("内核 6.6.98", "SM-S9370"))),
         ToolModelEntry("Galaxy Z Fold 7", listOf(ToolModelGroup("内核 6.6.98", "SM-F966U SM-F966U1"))),
         ToolModelEntry("Galaxy Z Fold 7 (SM-F966U BZG3)", listOf(ToolModelGroup("内核 6.6.98", "SM-F966U"))),
-        ToolModelEntry("Galaxy Z Fold 7 (SM-F966B)", listOf(ToolModelGroup("内核 6.6.98", "SM-F966B"))),
+        ToolModelEntry("Galaxy Z Fold 7 (SM-F966B)", listOf(ToolModelGroup("内核 6.6.98", "SM-F966B"), ToolModelGroup("内核 6.6.98", "F966BXXSBBZG3", community = true))),
         ToolModelEntry("Galaxy S24 Ultra", listOf(ToolModelGroup("内核 6.1.145", "SM-S928U1 SM-S928W"))),
         ToolModelEntry("Galaxy S24 Ultra (International)", listOf(ToolModelGroup("内核 6.1.145", "SM-S928B"))),
         ToolModelEntry("Galaxy S24+", listOf(ToolModelGroup("内核 6.1.157", "SM-S926B"))),
@@ -568,19 +586,25 @@ val ToolModelSupport: Map<String, List<ToolModelEntry>> = mapOf(
         ToolModelEntry("Galaxy S24 (S921NKSSFDZF3)", listOf(ToolModelGroup("内核 6.1.157", "SM-S921N"))),
         ToolModelEntry("Galaxy S23 (base)", listOf(ToolModelGroup("内核 5.15.153", "SM-S911U1"))),
         ToolModelEntry("Galaxy S24 FE", listOf(ToolModelGroup("内核 6.1.157", "SM-S721B"))),
-        ToolModelEntry("Galaxy Tab S9 SM-X710", listOf(ToolModelGroup("内核 5.15.189", "SM-X710"))),
+        ToolModelEntry("Galaxy Tab S9 SM-X710", listOf(ToolModelGroup("内核 5.15.189", "SM-X710"), ToolModelGroup("内核 5.15.189", "X710XXS6EZF1", community = true))),
         ToolModelEntry("Galaxy S24 Ultra China", listOf(ToolModelGroup("内核 6.1.145", "SM-S9280"))),
+        ToolModelEntry("Galaxy Z Fold4", listOf(ToolModelGroup("内核 5.10.236", "F9360ZCSAIZF1", community = true), ToolModelGroup("仅命令行链路验证，App 内路径未确认", ""))),
+        ToolModelEntry("Galaxy Z Fold5", listOf(ToolModelGroup("内核 5.15.189", "F946BXXS7GZE5", community = true))),
+        ToolModelEntry("Galaxy S21 FE 5G", listOf(ToolModelGroup("内核 5.4.289", "G990BXXSLIZH2", community = true))),
+        ToolModelEntry("Galaxy S25", listOf(ToolModelGroup("内核 6.6.98", "S9310ZHUBCZF1", community = true), ToolModelGroup("成功报告同时称多次重启后失效", ""))),
+        ToolModelEntry("Galaxy Tab S9 Ultra", listOf(ToolModelGroup("内核 5.15.189", "X916BXXS6EZG3", community = true), ToolModelGroup("仅 shell 链路，KernelSU .ko 加载不了", ""))),
     ),
     "root-my-s24" to listOf(
-        ToolModelEntry("Galaxy S24 Ultra（国行）", listOf(ToolModelGroup("OneUI9", "DZJ3"), ToolModelGroup("", "S9280ZCS6DZF2 S9280ZCS6DZH3 S9280ZCS6DZG1 S9280ZCS4CZA1 S9280ZCS4CZB2"))),
+        ToolModelEntry("Galaxy S24 Ultra（国行）", listOf(ToolModelGroup("OneUI9", "DZJ3"), ToolModelGroup("OneUI9", "EZIF EZJ1", community = true), ToolModelGroup("", "S9280ZCS6DZF2 S9280ZCS6DZH3 S9280ZCS6DZG1 S9280ZCS4CZA1 S9280ZCS4CZB2"))),
         ToolModelEntry("Galaxy S24 Ultra（港版/台版）", listOf(ToolModelGroup("", "S9280ZHS6DZE2 S9280ZHS6DZH3 S9280ZHS4CZA1"))),
         ToolModelEntry("Galaxy S24（国行）", listOf(ToolModelGroup("OneUI7", "BYH7"), ToolModelGroup("", "S9210ZCS6DZI1"))),
         ToolModelEntry("Galaxy S24+（台版）", listOf(ToolModelGroup("", "S9260ZHS6DZG1"))),
         ToolModelEntry("Galaxy Z Flip6（韩版）", listOf(ToolModelGroup("", "F741NKSS4DZE1"))),
-        ToolModelEntry("Galaxy Z Fold6（国行）", listOf(ToolModelGroup("", "共用 DZF2"))),
+        ToolModelEntry("Galaxy Z Fold6（国行）", listOf(ToolModelGroup("", "共用 DZF2"), ToolModelGroup("", "SM-F9580", community = true))),
         ToolModelEntry("Galaxy S24 Ultra（欧版）", listOf(ToolModelGroup("OneUI9", "EZIF EZJ1 EZJB EZJD"), ToolModelGroup("OneUI8", "CZA1"), ToolModelGroup("OneUI7", "BYD9"), ToolModelGroup("OneUI6.1", "AXK5"))),
         ToolModelEntry("Galaxy S24 Ultra（港版/国行）", listOf(ToolModelGroup("OneUI9", "EZIF EZJ1"))),
         ToolModelEntry("Galaxy S24（国际版）", listOf(ToolModelGroup("OneUI9", "DZIF"))),
+        ToolModelEntry("Galaxy S24（亚太版）", listOf(ToolModelGroup("OneUI9", "S921EXXU3DZIF", community = true))),
         ToolModelEntry("Galaxy Z Fold6（港版）", listOf(ToolModelGroup("", "F9560ZCS4DZH5"))),
         ToolModelEntry("Galaxy Z Fold6（韩版）", listOf(ToolModelGroup("", "F956NKSU4EZIH"))),
         ToolModelEntry("Galaxy W25（国行）", listOf(ToolModelGroup("", "W9025ZCS4DZH5 W9025ZCS4DZG3"))),
@@ -591,9 +615,9 @@ val ToolModelSupport: Map<String, List<ToolModelEntry>> = mapOf(
         ToolModelEntry("Galaxy S24 FE（欧版）", listOf(ToolModelGroup("OneUI9", "EZIF"))),
     ),
     "samtimer" to listOf(
-        ToolModelEntry("Galaxy S24 Ultra（港版/国行）", listOf(ToolModelGroup("OneUI9", "EZIF"))),
-        ToolModelEntry("Galaxy S24 Ultra（国行）", listOf(ToolModelGroup("OneUI9", "DZJ3"))),
-        ToolModelEntry("Galaxy S24 FE（欧版）", listOf(ToolModelGroup("OneUI9", "EZIF"))),
+        ToolModelEntry("Galaxy S24 Ultra（欧版）", listOf(ToolModelGroup("OneUI9", "EZJ1 EZK1", community = true), ToolModelGroup("OneUI8", "SM-S928B EZIF"))),
+        ToolModelEntry("Galaxy S24（韩版）", listOf(ToolModelGroup("OneUI9", "SM-S921N"))),
+        ToolModelEntry("Galaxy A55 5G（亚太版）", listOf(ToolModelGroup("OneUI9", "SM-A556E EZJ1", community = true), ToolModelGroup("社区 port 版", ""))),
     ),
     "time-my-galaxy" to listOf(
         ToolModelEntry("SM-S731B", listOf(ToolModelGroup("内核 6.1.162-android14-11", "S731BXXU9CZIF S731BXXS9CZJ2 S731BXXUACZJC S731BXXSBCZK3"), ToolModelGroup("内核 6.1.157-android14-11", "S731BXXS8BZG1"))),
@@ -644,11 +668,21 @@ val ToolModelSupport: Map<String, List<ToolModelEntry>> = mapOf(
     ),
     "rootmygalaxy-ultra" to listOf(
         ToolModelEntry("Galaxy S26 Ultra", listOf(ToolModelGroup("OneUI9.5", "S948BXXU6ZZKN S948BXXU6ZZKU"), ToolModelGroup("GhostLock 精确匹配", "S948BXXS4AZHL"), ToolModelGroup("", "S948BXXS4BZIG S948BXXU5BZJA"))),
-        ToolModelEntry("Galaxy S26 Ultra（韩版）", listOf(ToolModelGroup("内核 6.12.69-android16-6", "S948NKSS6BZK1"))),
+        ToolModelEntry("Galaxy S26 Ultra（韩版）", listOf(ToolModelGroup("内核 6.12.69-android16-6", "S948NKSS6BZK1"), ToolModelGroup("内核 6.12.69-android16-6", "S948NKSS4BZIG", community = true))),
         ToolModelEntry("Galaxy S26 Ultra（其他地区/运营商版本）", listOf(ToolModelGroup("内核 6.12（android16 GKI）", "SM-S948B SM-S948U SM-S948U1 SM-S948W SM-S948N SM-S9480 SC-53G SCG37"))),
     ),
     "dirtyfrag" to listOf(
         ToolModelEntry("按 KMI 匹配（预置模块）", listOf(ToolModelGroup("android12-5.10", "dfroot-android12-5.10.ko"), ToolModelGroup("android13-5.10", "dfroot-android13-5.10.ko"), ToolModelGroup("android13-5.15", "dfroot-android13-5.15.ko"), ToolModelGroup("android14-5.15", "dfroot-android14-5.15.ko"), ToolModelGroup("android14-6.1", "dfroot-android14-6.1.ko"), ToolModelGroup("android15-6.6", "dfroot-android15-6.6.ko"), ToolModelGroup("android16-6.12", "dfroot-android16-6.12.ko"), ToolModelGroup("android17-6.18", "dfroot-android17-6.18.ko"))),
+        // 社区机型报告（2026-12-07 补入）：上游没有机型表，以下是社区实测报告，组带
+        // community 标记（token 加 -CE*）；没有构建/版本可落的只带限定行，不编版本。
+        // A576B 是 XDA 日用机教程（uid=0 验证）；F966U 是设备提交站报告、聚合站未
+        // 复现；S931B 是维护者在 v1.17 发布说明中确认（无构建号）；A346M 是 v1.16
+        // 发布说明提及（修复后成功未明示）；S176V 是 XDA 单条成功报告（无构建信息）。
+        ToolModelEntry("Galaxy A57 5G", listOf(ToolModelGroup("OneUI8.5", "A576BXXS6AZI2", community = true))),
+        ToolModelEntry("Galaxy Z Fold 7", listOf(ToolModelGroup("OneUI9", "SM-F966U", community = true), ToolModelGroup("社区提交报告（聚合站未复现）", ""))),
+        ToolModelEntry("Galaxy S25", listOf(ToolModelGroup("", "SM-S931B", community = true), ToolModelGroup("维护者在 v1.17 发布说明中确认（无构建号）", ""))),
+        ToolModelEntry("Galaxy A34", listOf(ToolModelGroup("内核 6.6.92", "SM-A346M", community = true), ToolModelGroup("v1.16 发布说明提及，修复后成功未明示", ""))),
+        ToolModelEntry("Galaxy A17 5G", listOf(ToolModelGroup("", "SM-S176V", community = true), ToolModelGroup("XDA 单条成功报告（无构建/内核信息）", ""))),
     ),
     "galaxycrash" to listOf(
         ToolModelEntry("Galaxy S26 Ultra", listOf(ToolModelGroup("内核 6.12.69-android16-6（作者实测）", "S948BXXU4BZI6"))),
@@ -661,7 +695,10 @@ val ToolModelSupport: Map<String, List<ToolModelEntry>> = mapOf(
  * 的条目才替换（time-my-galaxy 的 10 个代码是标题即代码的条目；另含 ghostsam 三个
  * 系列的 66 个型号代码——S901/S906/S908 = S22/S22+/S22 Ultra、S942/S947/S948 =
  * S26/S26+/S26 Ultra、F971/F976 = Z Fold8 系列，供自动配置读到本机型号代码时兜底
- * 显示营销名；其余工具的标题都自带机型名）。
+ * 显示营销名；其余工具的标题都自带机型名）。2026-12-07 再补 SamTimer 自家条目与
+ * 社区增量条目涉及的代码（S921N/E、S928B、S9310/B、S9360、F9360、F946B、F9580、
+ * F966B/U/U1、G990B、X710、X916B、A576B、A346M、S176V），供这些条目在搜索归组
+ * 与第二行显示时定名。
  * 出处（2026-12-07 核对）：SM-S731B/N/U1、SM-S721B/W 的机型族分别见 firmwareindex 的
  * Galaxy S25 FE / Galaxy S24 FE 机型页（S25 FE 五个型号代码含 S731B、S731N、S731U1；
  * S24 FE 变体含 S721B、S721W）；SM-A556B/E = Galaxy A55 5G（三星官方 5G 机型表
@@ -678,6 +715,24 @@ val ModelCodeNames: Map<String, String> = mapOf(
     "SM-A556B" to "Galaxy A55 5G",
     "SM-S721B" to "Galaxy S24 FE",
     "SM-S721W" to "Galaxy S24 FE",
+    "SM-S921N" to "Galaxy S24",
+    "SM-S921E" to "Galaxy S24",
+    "SM-S928B" to "Galaxy S24 Ultra",
+    "SM-S9310" to "Galaxy S25",
+    "SM-S931B" to "Galaxy S25",
+    "SM-S9360" to "Galaxy S25+",
+    "SM-F9360" to "Galaxy Z Fold4",
+    "SM-F946B" to "Galaxy Z Fold5",
+    "SM-F9580" to "Galaxy Z Fold6",
+    "SM-F966B" to "Galaxy Z Fold 7",
+    "SM-F966U" to "Galaxy Z Fold 7",
+    "SM-F966U1" to "Galaxy Z Fold 7",
+    "SM-G990B" to "Galaxy S21 FE 5G",
+    "SM-X710" to "Galaxy Tab S9",
+    "SM-X916B" to "Galaxy Tab S9 Ultra",
+    "SM-A576B" to "Galaxy A57 5G",
+    "SM-A346M" to "Galaxy A34",
+    "SM-S176V" to "Galaxy A17 5G",
     "SM-X210" to "Galaxy Tab A9+",
     "SM-X236B" to "Galaxy Tab A11+ 5G",
     "SM-S9010" to "Galaxy S22",
@@ -995,7 +1050,8 @@ fun fitGroupPrefix(label: String): String? {
  * 一个条目的全部固件 token（纯函数）：每组按 [fitGroupPrefix] 给每个构建号
  * 一个 token（「OneUI9-EZK1」式，短号 = PDA 末 4 位）；构建行里混着的裸型号
  * 代码不是构建号，不进 token；一组只有前缀没有构建号时（如 Root 工具的
- * 「内核 x · SM-xxxx」组）只出前缀本身（「OneUI6」）。
+ * 「内核 x · SM-xxxx」组）只出前缀本身（「OneUI6」）。社区已验证组
+ * （[ToolModelGroup.community]）生成的每个 token 都加「-CE*」后缀。
  */
 fun modelFitTokens(entry: ToolModelEntry): List<String> {
     val tokens = mutableListOf<String>()
@@ -1004,14 +1060,18 @@ fun modelFitTokens(entry: ToolModelEntry): List<String> {
         val builds = group.builds.split(' ')
             .filter { it.isNotBlank() && !BareModelCodeRegex.matches(it) }
             .map(::shortBuildToken)
+        val suffix = if (group.community) "-CE*" else ""
         if (builds.isEmpty()) {
-            if (prefix != null) tokens += prefix
+            if (prefix != null) tokens += "$prefix$suffix"
         } else {
-            builds.forEach { tokens += if (prefix != null) "$prefix-$it" else it }
+            builds.forEach { tokens += if (prefix != null) "$prefix-$it$suffix" else "$it$suffix" }
         }
     }
     return tokens
 }
+
+/** 条目是否含社区已验证组（纯函数）：机型支持页据此决定要不要出「-CE*」脚注。 */
+fun entryHasCommunity(entry: ToolModelEntry): Boolean = entry.groups.any { it.community }
 
 /** 固件 token 串（纯函数）：空格拼成一行，超过 6 个截断并注「…等N个」（全量在该工具的机型支持页）。 */
 fun modelFitLine(tokens: List<String>): String {
@@ -1256,6 +1316,15 @@ fun InstallToolModels(vm: FontsViewModel, id: String, padding: PaddingValues) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (entries.any(::entryHasCommunity)) {
+                item {
+                    Text(
+                        "-CE* 为社区版：由社区实测支持，非官方清单。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             items(entries) { entry ->
                 Surface(shape = TokiCardShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
