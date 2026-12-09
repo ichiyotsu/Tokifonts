@@ -1,38 +1,15 @@
 package com.ichiyotsu.tokifonts
-
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 
-// 注意：这个类必须是 public（不能是 internal），因为 FontsViewModel.loadToolReleases
-// 是 public 函数，参数里用了它；Kotlin 不允许 public 函数暴露 internal 类型。
+/**
+ * Root 页仍在用的安装器工具数据（下载链接/说明）与 Release 列表抓取。
+ * 原安装页教程 UI（InstallTutorialIndex / InstallTutorial / InstallToolReleases）
+ * 已随安装页一并删除（2026-12-08 Root 页改造）。
+ */
+
 data class InstallerTool(
     val id: String,
     val name: String,
@@ -171,67 +148,6 @@ internal val InstallerTools = listOf(
     ),
 )
 
-@Composable
-fun InstallTutorialIndex(vm: FontsViewModel, padding: PaddingValues) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding.asPagePadding()),
-        verticalArrangement = Arrangement.spacedBy(TokiSpacing.lg),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(TokiSpacing.sm)) {
-            Text(
-                "内容由 Grok 生成，按各项目公开说明整理的使用顺序。不含利用细节。root 和改内核可能变砖、影响 Knox 或丢失数据。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        InstallerTools.forEach { tool ->
-            Surface(
-                onClick = { vm.installPage = "tutorial:${tool.id}" },
-                shape = TokiCardShape,
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = TokiSpacing.xl),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(tool.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun InstallTutorial(vm: FontsViewModel, id: String, padding: PaddingValues) {
-    val context = LocalContext.current
-    val tool = InstallerTools.firstOrNull { it.id == id }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding.asPagePadding()),
-        verticalArrangement = Arrangement.spacedBy(TokiSpacing.lg),
-    ) {
-        if (tool == null) {
-            Text("没有这个教程", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(TokiSpacing.sm)) {
-                // 步骤第一步就要用到这个工具的下载/官方入口：直接放在本页顶部，和安装页同一份
-                // InstallerTools 数据、同一组链接，不用再返回两级去安装页找（文案里的“上面的”指的就是这里）。
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { if (!openLink(context, tool.downloadUrl)) vm.flash("没有可以打开链接的应用") }) { Text(tool.downloadLabel) }
-                    OutlinedButton(onClick = { if (!openLink(context, tool.officialUrl)) vm.flash("没有可以打开链接的应用") }) { Text(tool.officialLabel) }
-                }
-            }
-            tool.steps.forEachIndexed { index, step ->
-                Text("${index + 1}. $step", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground)
-            }
-            Surface(shape = TokiCardShape, color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
-                Text(tool.caution, modifier = Modifier.padding(TokiSpacing.xl), color = MaterialTheme.colorScheme.onTertiaryContainer, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-    }
-}
-
-/** 一个工具的仓库 Release 里的一个文件。 */
 data class ToolReleaseAsset(val name: String, val url: String, val size: Long)
 
 /** 一个工具的仓库 Release（最近 5 个之一）。 */
@@ -285,80 +201,3 @@ fun fetchToolReleases(repo: String): List<ToolRelease> {
     }
 }
 
-/**
- * 安装器工具的二级页面：读它仓库最近 5 个 Release。
- * 有 apk 文件的直接给下载按钮（点一下走系统下载）；
- * 没有 apk 的给打开版本页的入口，不猜文件名。
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun InstallToolReleases(vm: FontsViewModel, id: String, padding: PaddingValues) {
-    val context = LocalContext.current
-    val tool = InstallerTools.firstOrNull { it.id == id }
-    LaunchedEffect(id) { tool?.let { vm.loadToolReleases(it) } }
-    if (tool == null) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding.asPagePadding()),
-            verticalArrangement = Arrangement.spacedBy(TokiSpacing.lg),
-        ) {
-            Text("没有这个工具", style = MaterialTheme.typography.titleLarge)
-        }
-        return
-    }
-    val loading = id in vm.toolReleasesLoading
-    val error = vm.toolReleasesError[id]
-    val releases = vm.toolReleases[id].orEmpty()
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = padding.asPagePadding(),
-        verticalArrangement = Arrangement.spacedBy(TokiSpacing.lg),
-    ) {
-        item {
-            Text(tool.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.loadToolReleases(tool, force = true) }) { Text("刷新") }
-                OutlinedButton(onClick = { if (!openLink(context, tool.officialUrl)) vm.flash("没有可以打开链接的应用") }) { Text(tool.officialLabel) }
-            }
-        }
-        if (loading) {
-            item {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoadingIndicator() }
-            }
-        } else if (error != null) {
-            item {
-                Text("读取失败：$error", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-            }
-            item {
-                Button(onClick = { vm.loadToolReleases(tool, force = true) }) { Text("重试") }
-            }
-        } else if (releases.isEmpty()) {
-            item {
-                Text("这个仓库最近没有发布版本。", style = MaterialTheme.typography.bodyMedium)
-            }
-        } else {
-            items(releases, key = { it.tag }) { release ->
-                Surface(shape = TokiCardShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(TokiSpacing.xl), verticalArrangement = Arrangement.spacedBy(TokiSpacing.sm)) {
-                        Text(release.tag, style = MaterialTheme.typography.titleLarge)
-                        if (release.name.isNotBlank() && release.name != release.tag) {
-                            Text(release.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        val apks = release.assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
-                        val others = release.assets.filter { !it.name.endsWith(".apk", ignoreCase = true) }
-                        apks.forEach { asset ->
-                            Button(onClick = { if (!openLink(context, asset.url)) vm.flash("没有可以打开链接的应用") }) { Text(asset.name) }
-                        }
-                        others.forEach { asset ->
-                            OutlinedButton(onClick = { if (!openLink(context, asset.url)) vm.flash("没有可以打开链接的应用") }) { Text(asset.name) }
-                        }
-                        if (release.assets.isEmpty()) {
-                            OutlinedButton(onClick = { if (!openLink(context, release.htmlUrl)) vm.flash("没有可以打开链接的应用") }) { Text("打开此版本") }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}

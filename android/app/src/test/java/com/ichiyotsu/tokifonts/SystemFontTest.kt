@@ -241,9 +241,11 @@ class SystemFontTest {
     // ---- 固件自动匹配（FirmwareSupport 表优先，内核二次校验）----
 
     @Test fun firmwareTableHasAllRows() {
-        assertEquals(31, FirmwareSupport.ENTRIES.size)
-        assertEquals(20, FirmwareSupport.TESTED.size)
-        assertEquals(11, FirmwareSupport.CALIBRATED.size)
+        // 2026-12-08 按 RootMyS24 当前上游表补录 8 行（EZK1 四变体 + S721B EZJ6 +
+        // S9210 DZJ3 为 CALIBRATED；F9560/W9025 的 DZJ1 为 TESTED）：31 → 39 行。
+        assertEquals(39, FirmwareSupport.ENTRIES.size)
+        assertEquals(22, FirmwareSupport.TESTED.size)
+        assertEquals(17, FirmwareSupport.CALIBRATED.size)
         assertTrue(FirmwareSupport.TABLE_SOURCE.contains("root-my-s24 README v3.7.0-alpha.1"))
     }
 
@@ -1071,8 +1073,8 @@ class SystemFontTest {
     }
 
     @Test fun rms24RowsCarryToolAndDriver() {
-        // 本表 31 行不变，全部是 root-my-s24；驱动按 README 驱动版本表。
-        assertEquals(31, FirmwareSupport.ENTRIES.size)
+        // 本表 39 行（2026-12-08 补录后），全部是 root-my-s24；驱动按 README 驱动版本表。
+        assertEquals(39, FirmwareSupport.ENTRIES.size)
         assertTrue(FirmwareSupport.ENTRIES.all { it.tool == RootTool.ROOT_MY_S24 })
         val ezif = FirmwareSupport.ENTRIES.first { it.firmwareBuild == "S9280ZHS6EZJ1" }
         assertEquals("98260 UAF", ezif.engine)

@@ -87,6 +87,8 @@ fun BulkDownloadEntry(vm: FontsViewModel, modifier: Modifier = Modifier) {
 fun BulkDownloadDialog(pending: List<FontFace>, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.tokiDialogWidth(),
+        properties = TokiDialogProperties,
         title = { Text("一键下载全部") },
         text = {
             Text(

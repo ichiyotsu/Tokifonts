@@ -2,13 +2,8 @@
 
 package com.ichiyotsu.tokifonts
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,18 +14,13 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemGestures
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -55,15 +45,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 data class NavEntry(val icon: String, val label: String)
@@ -99,10 +86,13 @@ fun Modifier.pressScale(
 fun TokiLongPressLabel(
     label: String,
     modifier: Modifier = Modifier,
+    below: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+            if (below) TooltipAnchorPosition.Below else TooltipAnchorPosition.Above,
+        ),
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
         modifier = modifier,
@@ -112,32 +102,39 @@ fun TokiLongPressLabel(
 }
 
 /**
- * 底部导航：悬浮毛玻璃胶囊，未选中只有描边图标，选中项展开成实色胶囊加文字。
- *（对照 TokiStudio `ui/components/Common.kt` 的 TokiFloatingNavBar。）
+ * 底部导航：悬浮毛玻璃胶囊，条目纯图标，选中态只靠 pill 背景表达。
+ *（条目形态对照 TokiMusic `ui/components/FloatingNavBar.kt` 的 NavItem；
+ * 胶囊骨架对照 TokiStudio `ui/components/Common.kt` 的 TokiFloatingNavBar。）
  *
- * - 颜色：全部取当前 MD3E ColorScheme 的 roles —— 选中 pill = primary /
- *   onPrimary，未选中图标 = onSurfaceVariant，涟漪 = primary 28%；
- * - 弹簧：不写死数值，全部映射到 MaterialTheme.motionScheme 的槽位 ——
- *   胶囊尺寸变化 → defaultSpatialSpec；标签展开 → fastSpatialSpec；
- *   标签收起 → defaultSpatialSpec；淡入淡出 → defaultEffectsSpec；
+ * - 条目：固定 64dp 宽 × 56dp 高，纯图标无文字——名称只在长按 tooltip
+ *   与无障碍朗读里出现（见 [TokiLongPressLabel] 与条目的 semantics）；
+ *   图标 24dp；
+ * - 图标：单套样式恒 filled，不再选中实心 / 未选描边两套切换；着色恒为
+ *   当前 MD3E ColorScheme 的 onSurface，选中与未选中同色；
+ * - 选中态：只有条目盒子本身的 pill 背景（条目盒子即 pill，CircleShape
+ *   裁剪，未选中透明）——色值照搬 TokiMusic 的 tokiPillColor（深色
+ *   #54545F / 浅色 #D9D6E2，见本文件的 [tokiPillColor]），不再用 primary
+ *   实色加粗体文字标签；涟漪仍为 primary 28%；
+ * - 弹簧：不写死数值，映射到 MaterialTheme.motionScheme 的槽位——
+ *   胶囊尺寸变化 → defaultSpatialSpec；按压缩放走 [pressScale] 的
+ *   fastSpatialSpec；
  * - 形状：胶囊 = MD3E 的 full 角（50% 圆角）；条目 pill = CircleShape；
  * - 玻璃：胶囊只挂一层 [barGlass]（内容源采样的 chrome，见
- *   `tokiContentChrome`——胶囊宽度随标签动，平台窗口背景采样在尺寸
- *   动画里边缘会发黑）。磨砂打开时胶囊不加粗描边；[solidStroke] 为真
- *   （玻璃关闭或采样不可用）时，外沿加一道与滚动标题色块同粗的强调色
- *   描边，选中 pill 和描边之间留出 [TokiChromeStroke.barGap]。选中 pill
- *   是实色块，可读性不依赖模糊；独立按钮走固定尺寸的 [glass]；
+ *   `tokiContentChrome`——平台窗口背景采样在尺寸动画里边缘会发黑）。
+ *   磨砂打开时胶囊不加粗描边；[solidStroke] 为真（玻璃关闭或采样不可用）
+ *   时，外沿加一道与滚动标题色块同粗的强调色描边，pill 和描边之间留出
+ *   [TokiChromeStroke.barGap]。pill 是实色块，可读性不依赖模糊；
+ *   独立按钮走固定尺寸的 [glass]；
  * - 高度：条目 56dp + 胶囊内边距。磨砂时上下各 8dp，总高 72dp；实心描边时
- *   内边距含描边厚度和间隙。悬浮间距（导航栏 inset + 8dp）由调用方挂载。
+ *   内边距含描边厚度和间隙。悬浮间距在本组件内挂载：navigationBarsPadding()
+ *   + 底部 8dp（TokiMusic BottomChrome 同款口径，见 [ExpressiveBottomBar] 实现处注释）。
  *
  * 尺寸动画与裁剪分离：胶囊的玻璃跟动画尺寸走（裁成胶囊形），
  * 条目行是撑起胶囊的唯一普通子项——matchParentSize 的子项不参与
- * Box 尺寸测量，两个子项都挂它会把胶囊压成 0。标签展开用快弹簧
- * （会超调），收起用默认弹簧，切换时新旧两个标签同时在场，内容瞬时
- * 宽度会超过胶囊的动画宽度。裁剪护栏挂在条目行上：以行宽为界，超调
- * 只允许伸进与侧钮之间的 8dp 缝隙，再往外切掉——否则内容滑到侧钮的玻
- * 璃底下，右边看起来缺一块。护栏不挂在外层 Box 上：玻璃盒子不能被
- * 动画中的裁剪矩形切到，否则胶囊边缘在动画里会发黑。
+ * Box 尺寸测量，两个子项都挂它会把胶囊压成 0。裁剪护栏保留挂在条目
+ * 行上：以行宽为界，只允许伸进与侧钮之间的 8dp 缝隙，再往外切掉——
+ * 否则内容滑到侧钮的玻璃底下，右边看起来缺一块。护栏不挂在外层 Box
+ * 上：玻璃盒子不能被动画中的裁剪矩形切到，否则胶囊边缘在动画里会发黑。
  *
  * 胶囊实测高 72.dp（56.dp 导航项 + 上下各 8.dp），内容区底部留白按这个高度算，
  * 见 TokiApp。
@@ -157,13 +154,15 @@ fun ExpressiveBottomBar(
     solidStroke: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val insetPx = maxOf(WindowInsets.navigationBars.getBottom(density), WindowInsets.systemGestures.getBottom(density))
-    val inset = with(density) { insetPx.toDp() } + 8.dp
+    // 悬浮间距照 TokiMusic BottomChrome 的挂载口径：只用 navigationBarsPadding()
+    // 再加 8dp 底部 padding。旧写法把 systemGestures 的底部 inset 也取 max 掺进来，
+    // 手势导航设备上 systemGestures 底部比 navigationBars 大，底栏下方会多空出
+    // 一条（真机反馈），TokiMusic 只用 navigationBars 所以没有这条空带。
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = inset)
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
             .semantics { contentDescription = "主导航" },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -256,17 +255,30 @@ fun TokiNavRail(
     }
 }
 
+/**
+ * 选中 pill 色（照搬 TokiMusic `ui/theme/TokiMusicColors.kt` 的
+ * tokiPillColor）：深色 #54545F / 浅色 #D9D6E2，按 [LocalDarkTheme] 取。
+ */
+@Composable
+private fun tokiPillColor(): Color =
+    if (LocalDarkTheme.current) Color(0xFF54545F) else Color(0xFFD9D6E2)
+
+/**
+ * 导航项：固定 64dp × 56dp 的纯图标盒子，盒子本身就是 pill
+ *（对照 TokiMusic FloatingNavBar 的 NavItem）。选中态只看 pill
+ * 背景，图标恒 filled、恒 onSurface，两态同款同色。
+ */
 @Composable
 private fun ExpressiveNavItem(entry: NavEntry, selected: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     val scheme = MaterialTheme.colorScheme
     TokiLongPressLabel(entry.label) {
-        Row(
+        Box(
             Modifier
-                .height(56.dp)
+                .size(width = 64.dp, height = 56.dp)
                 .clip(CircleShape)
-                .background(if (selected) scheme.primary else Color.Transparent)
+                .background(if (selected) tokiPillColor() else Color.Transparent)
                 .clickable(
                     interactionSource = interaction,
                     indication = ripple(color = scheme.primary.copy(alpha = 0.28f)),
@@ -276,39 +288,19 @@ private fun ExpressiveNavItem(entry: NavEntry, selected: Boolean, onClick: () ->
                     },
                 )
                 .pressScale(interaction)
-                .padding(horizontal = 16.dp)
                 .semantics {
                     role = Role.Tab
                     this.selected = selected
                     contentDescription = entry.label
                 },
-            verticalAlignment = Alignment.CenterVertically,
+            contentAlignment = Alignment.Center,
         ) {
             Symbol(
                 entry.icon,
-                filled = selected,
-                size = 22.dp,
-                tint = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+                filled = true,
+                size = 24.dp,
+                tint = scheme.onSurface,
             )
-            AnimatedVisibility(
-                visible = selected,
-                enter = expandHorizontally(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) +
-                    fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
-                exit = shrinkHorizontally(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()) +
-                    fadeOut(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = entry.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.onPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
         }
     }
 }

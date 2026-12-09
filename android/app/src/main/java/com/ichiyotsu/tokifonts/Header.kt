@@ -2,6 +2,7 @@ package com.ichiyotsu.tokifonts
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,7 +57,10 @@ fun OverlayTitleHeader(
      * 与 onBack 二选一，详情页、教程页仍用返回键。
      */
     onMenuClick: (() -> Unit)? = null,
-    /** 顶栏右端的动作位（字体列表页放一键下载的圆形按钮），其他页不传。 */
+    /**
+     * 顶栏右端的动作位：与标题组分开、单独贴右（对照 TokiMusic 顶栏头像的
+     * SpaceBetween 双组结构），字体列表页放一键下载的头像式独立圆钮，其他页不传。
+     */
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val density = LocalDensity.current
@@ -69,58 +73,70 @@ fun OverlayTitleHeader(
             .statusBarsPadding()
             .heightIn(min = 64.dp)
             .padding(horizontal = TokiSpacing.pageMargin),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) {
-            TokiScrollBackChip(
-                backdropBlur = backdropBlur,
-                hazeState = hazeState,
-                onClick = onBack,
-            )
-            Spacer(Modifier.width(TokiSpacing.md))
-        } else if (onMenuClick != null) {
-            TokiCircleIconChip(
-                icon = "menu",
-                label = "菜单",
-                backdropBlur = backdropBlur,
-                hazeState = hazeState,
-                onClick = onMenuClick,
-            )
-            Spacer(Modifier.width(TokiSpacing.md))
-        }
-        Box(
-            Modifier
-                .weight(1f, fill = false)
-                .heightIn(min = 56.dp)
-                .clip(titleShape),
-            contentAlignment = Alignment.CenterStart,
+        // 左组贴左：菜单/返回 chip 与标题胶囊固定 12dp 间距，标题在组内截断
+        // （对照 TokiMusic OverlayTitleHeader 的双组结构）。
+        Row(
+            Modifier.weight(1f, fill = false),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            TokiScrollChipBackdrop(
-                shape = titleShape,
-                backdropBlur = backdropBlur,
-                hazeState = hazeState,
-                modifier = Modifier.matchParentSize(),
-            )
-            Text(
-                title,
-                modifier = Modifier.padding(horizontal = TokiSpacing.titleGlyphInset),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = content,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (onBack != null) {
+                TokiScrollBackChip(
+                    backdropBlur = backdropBlur,
+                    hazeState = hazeState,
+                    onClick = onBack,
+                )
+                Spacer(Modifier.width(TokiSpacing.md))
+            } else if (onMenuClick != null) {
+                TokiCircleIconChip(
+                    icon = "menu",
+                    label = "菜单",
+                    backdropBlur = backdropBlur,
+                    hazeState = hazeState,
+                    onClick = onMenuClick,
+                )
+                Spacer(Modifier.width(TokiSpacing.md))
+            }
+            Box(
+                Modifier
+                    .weight(1f, fill = false)
+                    .heightIn(min = 56.dp)
+                    .clip(titleShape),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                TokiScrollChipBackdrop(
+                    shape = titleShape,
+                    backdropBlur = backdropBlur,
+                    hazeState = hazeState,
+                    modifier = Modifier.matchParentSize(),
+                )
+                Text(
+                    title,
+                    modifier = Modifier.padding(horizontal = TokiSpacing.titleGlyphInset),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (trailing != null) {
-            Spacer(Modifier.width(TokiSpacing.md))
-            trailing()
+            // 右组贴右：与左组至少隔 12dp，其余空间全归两组之间，
+            // trailing 单独一个落在右端（TokiMusic 头像的落位方式）。
+            Box(Modifier.padding(start = TokiSpacing.md)) {
+                trailing()
+            }
         }
     }
 }
 
 /**
- * 顶栏的 56dp 圆形玻璃图标键（返回、菜单、一键下载共用同一套）：
+ * 顶栏的 56dp 圆形玻璃图标键（返回、菜单共用同一套）：
  * 默认就带磨砂（与标题同一套），不随滚动变化；长按弹出名称。
+ * （一键下载不在此列——它用下面的 48dp 头像式独立圆钮。）
  */
 @Composable
 fun TokiCircleIconChip(
@@ -134,10 +150,55 @@ fun TokiCircleIconChip(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val content = MaterialTheme.colorScheme.onSurface
-    TokiLongPressLabel(label, modifier) {
+    // 顶栏按钮的长按标签一律出在按钮下方（用户要求），不挡顶栏也不出屏幕。
+    TokiLongPressLabel(label, modifier, below = true) {
         Box(
             Modifier
                 .size(56.dp)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = ripple(),
+                    enabled = enabled,
+                ) { onClick() }
+                .pressScale(interaction)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            TokiScrollChipBackdrop(
+                shape = CircleShape,
+                backdropBlur = backdropBlur,
+                hazeState = hazeState,
+                modifier = Modifier.matchParentSize(),
+            )
+            Symbol(icon, filled = true, size = 24.dp, tint = content)
+        }
+    }
+}
+
+/**
+ * 顶栏右端的头像式独立圆钮（对照 TokiMusic 顶栏头像：48dp 圆、单独贴右、
+ * 不与标题 chip 成组）：尺寸与落位照头像——48dp 圆 + 图标键形态；本 App 没有
+ * 头像图，圆的实体沿用顶栏同一套磨砂 disc，图标 24dp 与 chip 键一致。
+ * 只给 trailing 动作位用（字体列表页的一键下载），菜单/返回仍用 56dp chip。
+ */
+@Composable
+fun TokiHeaderAvatarButton(
+    icon: String,
+    label: String,
+    backdropBlur: Boolean,
+    hazeState: HazeState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val content = MaterialTheme.colorScheme.onSurface
+    // 顶栏按钮的长按标签一律出在按钮下方（用户要求），不挡顶栏也不出屏幕。
+    TokiLongPressLabel(label, modifier, below = true) {
+        Box(
+            Modifier
+                .size(48.dp)
                 .clip(CircleShape)
                 .clickable(
                     interactionSource = interaction,

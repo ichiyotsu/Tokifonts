@@ -270,6 +270,52 @@ object FirmwareSupport {
             kernel = "6.1.145", engine = "98260 UAF", status = FirmwareStatus.CALIBRATED,
             note = "社区定标（PR #44），手动 staging 真机 root 成功；App 内待验证",
         ),
+        // —— 2026-12-08 按 RootMyS24 当前上游表补录（vendored targets 同步）——
+        // EZK1（2026-11-09 重编内核，构建号仍 34343818）：符号与 EZIF 基本一致、仅三处
+        // 调用点 +0x1c；已按 S928U1UES6EZK1 boot.img 定标出 per-target libtimer
+        // （四个变体共用同一份）。上游条目 tested=false → 本表 CALIBRATED。
+        // 未定标的 EZK1 变体（如 SM-S9260）不在此列：PayloadLoader 的 EZK1 守卫会拦下，
+        // 绝不回退公共 libtimer。
+        FirmwareEntry(
+            model = "SM-S928B", modelLabel = "SM-S928B 欧版 S24 Ultra", firmwareBuild = "S928BXXS6EZK1",
+            kernel = "6.1.162", engine = "98260 UAF", status = FirmwareStatus.CALIBRATED,
+            note = "EZK1 per-target 定标（与 EZIF 三处 +0x1c），待真机验证",
+        ),
+        FirmwareEntry(
+            model = "SM-S928U1", modelLabel = "SM-S928U1 美版 S24 Ultra", firmwareBuild = "S928U1UES6EZK1",
+            kernel = "6.1.162", engine = "98260 UAF", status = FirmwareStatus.CALIBRATED,
+            note = "EZK1 定标基准（按其 boot.img 定标），待真机验证",
+        ),
+        FirmwareEntry(
+            model = "SM-S928U", modelLabel = "SM-S928U 美版 S24 Ultra", firmwareBuild = "S928USQU6EZK1",
+            kernel = "6.1.162", engine = "98260 UAF", status = FirmwareStatus.CALIBRATED,
+            note = "EZK1 per-target 定标（与 EZIF 三处 +0x1c），待真机验证",
+        ),
+        FirmwareEntry(
+            model = "SM-S928W", modelLabel = "SM-S928W 加版 S24 Ultra", firmwareBuild = "S928WVLU6EZK1",
+            kernel = "6.1.162", engine = "98260 UAF", status = FirmwareStatus.CALIBRATED,
+            note = "EZK1 per-target 定标（与 EZIF 三处 +0x1c），待真机验证",
+        ),
+        FirmwareEntry(
+            model = "SM-S721B", modelLabel = "SM-S721B 欧版 S24 FE", firmwareBuild = "S721BXXUFEZJ6",
+            kernel = "6.1.162", engine = "98260 UAF", status = FirmwareStatus.CALIBRATED,
+            note = "与 EZIF 同一份内核（kallsyms/BTF 全等），复用 r12s per-target 载荷，待真机验证",
+        ),
+        FirmwareEntry(
+            model = "SM-S9210", modelLabel = "SM-S9210 国行", firmwareBuild = "S9210ZCS6DZJ3",
+            kernel = "6.1.145", engine = "98260 UAF", status = FirmwareStatus.CALIBRATED,
+            note = "与 S9280 DZJ3 共用同一份内核镜像（changelist 3254743），per-target 载荷已 vendored；App 内待验证",
+        ),
+        FirmwareEntry(
+            model = "SM-F9560", modelLabel = "SM-F9560 国行 Z Fold6", firmwareBuild = "F9560ZCS4DZJ1",
+            kernel = "6.1.145", engine = "98260 UAF", status = FirmwareStatus.TESTED,
+            note = "issue #61 实测：与 W9025 DZJ1 同一份内核二进制，复用其 98260 载荷手动 staging 成功",
+        ),
+        FirmwareEntry(
+            model = "W9025", modelLabel = "W9025 国行 W25", firmwareBuild = "W9025ZCS4DZJ1",
+            kernel = "6.1.145", engine = "98260 UAF", status = FirmwareStatus.TESTED,
+            note = "issue #58 实测：与 S9280 DZJ3 同一份内核二进制（符号/BTF 全等），复用 DZJ3 载荷",
+        ),
     )
 
     /**

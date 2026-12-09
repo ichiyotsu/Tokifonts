@@ -189,7 +189,7 @@ class EmbeddedRootTest {
 
     @Test fun embeddedAssetsInventoryMatchesDesignDoc() {
         // 清单与 docs/embed-inventory.md §A 一致：14 个文件。
-        assertEquals(14, EmbeddedAssets.ALL.size)
+        assertEquals(22, EmbeddedAssets.ALL.size)
         assertTrue("embed/cve-2026-43499" in EmbeddedAssets.ALL)
         assertTrue("embed/samtimer/ksud-32525" in EmbeddedAssets.ALL)
         assertTrue("embed/samtimer/targets/S9280ZCS6DZJ3/libtimer" in EmbeddedAssets.ALL)

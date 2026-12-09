@@ -87,11 +87,37 @@ class PayloadLoaderTest {
     }
 
     @Test fun planCommonFirmwareFallsBackToCommonLibtimer() {
-        val outcome = buildLoadPlan("98260 UAF", "6.1.162", "S928BXXU6EZIF")
+        // 公共载荷只覆盖内核构建号 34343818 线：调用方必须把构建号传进来。
+        val outcome = buildLoadPlan("98260 UAF", "6.1.162", "S928BXXU6EZIF", kernelBuild = "34343818")
         assertTrue(outcome is LoadPlanOutcome.Ready)
         val plan = (outcome as LoadPlanOutcome.Ready).plan
         assertEquals("embed/samtimer/libtimer", plan.libtimerAsset)
         assertEquals(KsudDriver.V32525, plan.driver)
+    }
+
+    @Test fun planBlockedWhenKernelBuildNotInCommonTable() {
+        // 构建号不在公共定标表内、又没有 per-target 目录 → fail-closed 拒绝。
+        val unknown = buildLoadPlan("98260 UAF", "6.1.162", "S928BXXU6EZIF", kernelBuild = "99999999")
+        assertTrue(unknown is LoadPlanOutcome.Blocked)
+        // 构建号读不到同样拒绝（旧版无条件回退公共载荷的口径已收紧）。
+        val missing = buildLoadPlan("98260 UAF", "6.1.162", "S928BXXU6EZIF")
+        assertTrue(missing is LoadPlanOutcome.Blocked)
+    }
+
+    @Test fun planEzk1UsesPerTargetLibtimer() {
+        val outcome = buildLoadPlan("98260 UAF", "6.1.162", "S928U1UES6EZK1", kernelBuild = "34343818")
+        assertTrue(outcome is LoadPlanOutcome.Ready)
+        assertEquals(
+            "embed/samtimer/targets/S928U1UES6EZK1/libtimer",
+            (outcome as LoadPlanOutcome.Ready).plan.libtimerAsset,
+        )
+    }
+
+    @Test fun planEzk1UncalibratedVariantIsRefused() {
+        // SM-S9260 的 EZK1 没有 per-target 定标目录：即使内核构建号同为 34343818，
+        // EZK1 守卫也必须拦下，绝不回退公共 libtimer（与 EZIF 有三处 +0x1c 偏移差）。
+        val outcome = buildLoadPlan("98260 UAF", "6.1.162", "S9260ZHS6EZK1", kernelBuild = "34343818")
+        assertTrue(outcome is LoadPlanOutcome.Blocked)
     }
 
     @Test fun planS721UsesItsOwnTargetLibtimer() {

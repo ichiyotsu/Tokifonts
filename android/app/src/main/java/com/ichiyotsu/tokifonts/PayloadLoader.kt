@@ -77,21 +77,74 @@ object PayloadLoader {
     /** 校验命令 2：内核模块已加载。 */
     const val VERIFY_MODULE_COMMAND: String = "grep -c kernelsu /proc/modules"
 
-    /** per-target libtimer：固件构建号 → assets 里的 per-target 载荷。 */
+    /**
+     * per-target libtimer：固件构建号 → assets 里的 per-target 载荷。
+     * 2026-12-08 按 RootMyS24 上游 targets/ 目录全量 vendored（GPL-3.0）：
+     * 实际只有三份二进制——DZJ3 家族（89895119…）、S721B EZIF/EZJ6（fe5dcae5…）、
+     * EZK1 家族四变体（2542825a…），目录按上游原样保留。
+     */
     private val TARGET_LIBTIMER_ASSETS: Map<String, String> = mapOf(
         "S9280ZCS6DZJ3" to "embed/samtimer/targets/S9280ZCS6DZJ3/libtimer",
+        "S9210ZCS6DZJ3" to "embed/samtimer/targets/S9210ZCS6DZJ3/libtimer",
+        "F9560ZCS4DZJ1" to "embed/samtimer/targets/F9560ZCS4DZJ1/libtimer",
+        "W9025ZCS4DZJ1" to "embed/samtimer/targets/W9025ZCS4DZJ1/libtimer",
         "S721BXXUEEZIF" to "embed/samtimer/targets/S721BXXUEEZIF/libtimer",
+        "S721BXXUFEZJ6" to "embed/samtimer/targets/S721BXXUFEZJ6/libtimer",
+        "S928BXXS6EZK1" to "embed/samtimer/targets/S928BXXS6EZK1/libtimer",
+        "S928U1UES6EZK1" to "embed/samtimer/targets/S928U1UES6EZK1/libtimer",
+        "S928USQU6EZK1" to "embed/samtimer/targets/S928USQU6EZK1/libtimer",
+        "S928WVLU6EZK1" to "embed/samtimer/targets/S928WVLU6EZK1/libtimer",
     )
 
+    /** 公共 libtimer 的资产路径。 */
+    const val COMMON_LIBTIMER_ASSET: String = "embed/samtimer/libtimer"
+
     /**
-     * 按固件构建号选 libtimer：per-target 目录里有的用 per-target，
-     * 没有的回退公共载荷（与 `EmbeddedAssets` 的口径一致）。
+     * 公共 libtimer 按**内核构建号**定标的覆盖表：只有构建号 34343818
+     * （6.1.162-android14-11，EZIF / EZJ1 / EZJB / EZJD / DZIF 等固件共用）
+     * 在表内。构建号不在表内、又没有 per-target 目录 → 拒绝执行（fail-closed），
+     * 与 RootMyS24 上游的 hasPerTargetLibtimer 守卫同一口径。
      */
-    fun libtimerAssetFor(firmwareBuild: String): String {
+    val COMMON_LIBTIMER_KERNEL_BUILDS: Set<String> = setOf("34343818")
+
+    /**
+     * 按固件构建号查 per-target 载荷：命中返回资产路径，没命中返回 null。
+     * （旧版没命中时直接回退公共载荷；回退条件现在收紧到 [libtimerChoiceFor]。）
+     */
+    fun libtimerAssetFor(firmwareBuild: String): String? {
         val key = firmwareBuild.trim().uppercase()
-        TARGET_LIBTIMER_ASSETS.entries.firstOrNull { (suffix, _) -> suffix in key }
-            ?.let { return it.value }
-        return "embed/samtimer/libtimer"
+        return TARGET_LIBTIMER_ASSETS.entries.firstOrNull { (build, _) -> build in key }?.value
+    }
+
+    /** libtimer 选择结果：可用（带资产路径与来源说明）/ 拒绝（带原因）。 */
+    sealed interface LibtimerChoice {
+        data class Ready(val asset: String, val viaTarget: Boolean) : LibtimerChoice
+        data class Refuse(val reason: String) : LibtimerChoice
+    }
+
+    /**
+     * 选 libtimer（顺序即 fail-closed 的守卫链）：
+     * 1. per-target 目录命中 → 用 per-target 载荷；
+     * 2. EZK1 固件但没有 per-target 目录 → **拒绝**：EZK1 与 EZIF 有三处 +0x1c
+     *    偏移差，未定标变体（如 SM-S9260 的 EZK1）绝不回退公共载荷；
+     * 3. 内核构建号在公共载荷定标表内（34343818）→ 用公共载荷；
+     * 4. 其余（构建号读不到 / 不在表内）→ 拒绝，绝不猜测尝试。
+     */
+    fun libtimerChoiceFor(firmwareBuild: String, kernelBuild: String?): LibtimerChoice {
+        libtimerAssetFor(firmwareBuild)?.let { return LibtimerChoice.Ready(it, viaTarget = true) }
+        val key = firmwareBuild.trim().uppercase()
+        if (key.takeLast(4) == "EZK1") {
+            return LibtimerChoice.Refuse(
+                "EZK1 固件必须用 per-target 定标载荷，本机构建没有定标目录——按 fail-closed 不回退公共 libtimer。",
+            )
+        }
+        if (kernelBuild != null && kernelBuild in COMMON_LIBTIMER_KERNEL_BUILDS) {
+            return LibtimerChoice.Ready(COMMON_LIBTIMER_ASSET, viaTarget = false)
+        }
+        return LibtimerChoice.Refuse(
+            "内核构建号 ${kernelBuild ?: "（读不到）"} 不在公共 libtimer 的定标表内（仅 34343818 线），" +
+                "也没有 per-target 目录——不执行。",
+        )
     }
 
     /**
@@ -142,6 +195,7 @@ fun buildLoadPlan(
     engine: String?,
     kernelFull: String?,
     firmwareBuild: String,
+    kernelBuild: String? = null,
 ): LoadPlanOutcome {
     return when (val decision = selectKsudDriver(engine, kernelFull)) {
         is DriverDecision.Forbidden -> LoadPlanOutcome.Blocked(decision.reason)
@@ -153,7 +207,10 @@ fun buildLoadPlan(
                 ?: return LoadPlanOutcome.Blocked(
                     "驱动 ${decision.driver.versionLabel} 没有可加载的内嵌产物，不执行。",
                 )
-            val libtimerAsset = PayloadLoader.libtimerAssetFor(firmwareBuild)
+            val libtimerAsset = when (val choice = PayloadLoader.libtimerChoiceFor(firmwareBuild, kernelBuild)) {
+                is PayloadLoader.LibtimerChoice.Refuse -> return LoadPlanOutcome.Blocked(choice.reason)
+                is PayloadLoader.LibtimerChoice.Ready -> choice.asset
+            }
             val stages = listOf(
                 StageEntry(libtimerAsset, "${PayloadLoader.STAGE_DIR}/libtimer"),
                 StageEntry("embed/samtimer/uhexec", "${PayloadLoader.STAGE_DIR}/uhexec"),

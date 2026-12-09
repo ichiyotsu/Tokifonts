@@ -199,10 +199,18 @@ object EmbeddedAssets {
         "embed/samtimer/ksud-331-kdp",
     )
 
-    /** 98260 per-target 载荷（运行时优先 targets 目录，缺失回退公共载荷）。 */
+    /** 98260 per-target 载荷（运行时优先 targets 目录；回退公共载荷只限内核构建号在定标表内的，见 PayloadLoader）。 */
     val SAMTIMER_TARGETS: List<String> = listOf(
         "embed/samtimer/targets/S9280ZCS6DZJ3/libtimer",
+        "embed/samtimer/targets/S9210ZCS6DZJ3/libtimer",
+        "embed/samtimer/targets/F9560ZCS4DZJ1/libtimer",
+        "embed/samtimer/targets/W9025ZCS4DZJ1/libtimer",
         "embed/samtimer/targets/S721BXXUEEZIF/libtimer",
+        "embed/samtimer/targets/S721BXXUFEZJ6/libtimer",
+        "embed/samtimer/targets/S928BXXS6EZK1/libtimer",
+        "embed/samtimer/targets/S928U1UES6EZK1/libtimer",
+        "embed/samtimer/targets/S928USQU6EZK1/libtimer",
+        "embed/samtimer/targets/S928WVLU6EZK1/libtimer",
     )
 
     /** 随包走的许可证文本。 */
