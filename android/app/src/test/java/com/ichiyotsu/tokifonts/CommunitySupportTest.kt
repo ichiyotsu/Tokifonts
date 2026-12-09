@@ -80,7 +80,8 @@ class CommunitySupportTest {
         assertEquals("SM-S928B", group.code)
         assertEquals("Galaxy S24 Ultra", group.name)
         assertEquals("欧版", group.region)
-        assertTrue(group.tools.single().firmware.contains("OneUI9-EZK1-CE*"))
+        // 统一格式：同版本并一行，「OneUI 9 EZJ1-CE* EZK1-CE*」
+        assertEquals(listOf("OneUI 9 EZJ1-CE* EZK1-CE*", "OneUI 8 EZIF"), group.tools.single().firmwareLines)
     }
 
     // ---------- 各工具社区增量 ----------

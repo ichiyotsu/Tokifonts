@@ -101,6 +101,7 @@ private fun ToolIcon(tool: InstallerTool) {
 
 @Composable
 fun InstallResourcesScreen(vm: FontsViewModel, padding: PaddingValues) {
+    LaunchedEffect(Unit) { vm.refreshModelDb() }
     val searching = vm.installSearchOpen
     LazyColumn(
         Modifier.fillMaxSize().contentEdgeFade(),
@@ -215,8 +216,11 @@ fun InstallResourcesScreen(vm: FontsViewModel, padding: PaddingValues) {
                                                 Text(group.code, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
-                                        if (fit.firmware.isNotBlank()) {
-                                            Text(fit.firmware, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        // 固件行与机型支持页同一统一格式：按 One UI 版本
+                                        // 分组、一版本一行（完整清单在工具的机型支持页，
+                                        // 这里跨行截断到 6 个构建）。
+                                        fit.firmwareLines.forEach { line ->
+                                            Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -313,6 +317,7 @@ private fun DeviceInfoRow(label: String, value: String) {
  */
 @Composable
 fun InstallAutoConfigScreen(vm: FontsViewModel, padding: PaddingValues) {
+    LaunchedEffect(Unit) { vm.refreshModelDb() }
     val info = remember { readDeviceInfo() }
     val matches = remember(info) { matchDeviceToTools(ToolModelSupport, InstallerTools, info.modelCode, info.pdaBuild) }
     val matchedTools = remember(matches) {

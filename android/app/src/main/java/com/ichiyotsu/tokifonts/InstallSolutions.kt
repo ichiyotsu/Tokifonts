@@ -191,10 +191,10 @@ internal val InstallerTools = listOf(
         name = "GhostSam",
         summary = "GhostSam 是三星 Galaxy S22 / S26 / Z Fold8 的内核提权工具包，临时 root 到重启为止，配套的管理器应用通过 ADB 驱动整个流程。两条安装路径：按 KMI 匹配的 dirtyfrag 链（CVE-2026-43284，项目推荐，无竞态）和按机型系列匹配的 Ghostlock 竞态链（CVE-2026-43499）；需要 Android 12 或更高版本、内核 5.10–6.18。它不是字体应用。",
         downloadLabel = "打开 Releases",
-        downloadUrl = "https://github.com/MocLG/GhostSam/releases",
+        downloadUrl = "https://github.com/snothin/GhostSam/releases",
         officialLabel = "GitHub 仓库",
-        officialUrl = "https://github.com/MocLG/GhostSam",
-        repo = "MocLG/GhostSam",
+        officialUrl = "https://github.com/snothin/GhostSam",
+        repo = "snothin/GhostSam",
         steps = listOf(
             "先确认设备在覆盖范围内：在「机型支持」里核对你的机型系列或内核 KMI。固件按内核基线匹配，未知的组合会直接拒绝运行，不会尝试写内核。",
             "在支持的设备上安装它的 APK，开启 USB 调试并通过 ADB 连接——管理器应用通过 ADB 驱动整个流程。",
@@ -525,12 +525,15 @@ data class ToolModelEntry(val heading: String, val groups: List<ToolModelGroup>)
  *   版本，按内核 release 分组（新到旧），版本行写「内核 <release>」（取 profile 的
  *   kernel.version 开头版本号），构建行列完整 PDA 构建号；profile 的 verified 为 false 的
  *   构建在构建号后标注「（未经实测验证）」。仓库只给型号代码、没有营销名，不写。
- * - ghostsam：2026-12-07 复核后改用上游源码 SeriesTable.kt 的系列数据（s22 / s26 /
- *   zf8 三个系列，各带 KMI、型号代码全集、构建号全集；上游注明 builds 仅作展示、
- *   匹配为粗粒度，且不按 One UI 版本细分）：每系列一条，版本行写 KMI，第一组构建行
- *   列型号代码、第二组列构建号，全量照录（旧版的「N 条基线 · M 个构建」汇总行已按
- *   用户要求删除）；dirtyfrag 按 KMI 匹配单独一条，版本行是 KMI、构建行是状态
- *   （Tested=已实测、Untested=未实测、Partial 按注脚写明仅 ≤6.1.71）。
+ * - ghostsam：上游是 snothin/GhostSam（2026-12-08 用户指出并已改正：此前误写成
+ *   MocLG 的 fork——fork 无任何 Release，版本页因此读不到 v0.2.4 等发布；fork 的
+ *   SeriesTable 与上游仅差一个构建 S942BXXS4BZIG，已按上游删去）。数据取上游源码
+ *   SeriesTable.kt 的系列数据（s22 / s26 / zf8 三个系列，各带 KMI、型号代码全集、
+ *   构建号全集；上游注明 builds 仅作展示、匹配为粗粒度，且不按 One UI 版本细分）：
+ *   每系列一条，版本行写 KMI，第一组构建行列型号代码、第二组列构建号，全量照录
+ *   （旧版的「N 条基线 · M 个构建」汇总行已按用户要求删除）；dirtyfrag 按 KMI 匹配
+ *   单独一条，版本行是 KMI、构建行是状态（Tested=已实测、Untested=未实测、Partial
+ *   按注脚写明仅 ≤6.1.71，状态表与上游 README 一致）。
  * - rootmygalaxy-next：rushiranpise/Root-My-Galaxy-Payloads 的 support/targets-v3.json
  *   （58 个载荷）。该 fork 的 README 明说保留原版的 device feed、载荷维护在这个 fork
  *   仓库里，所以数据取自 fork 自己的 targets 文件而不是原版。同一设备目标的口味变体
@@ -631,14 +634,16 @@ val ToolModelSupport: Map<String, List<ToolModelEntry>> = mapOf(
         ToolModelEntry("SM-X210", listOf(ToolModelGroup("内核 6.1.128-android14-11-32532371-abX210XXSCEZEB", "X210XXSCEZEB（未经实测验证）"))),
         ToolModelEntry("SM-X236B", listOf(ToolModelGroup("内核 6.1.162-android14-11-abX236BXXU7CZK7", "X236BXXU7CZK7"), ToolModelGroup("内核 6.1.145-android14-11-abX236BXXS7BZI3", "X236BXXS7BZI3"))),
     ),
-    // ghostsam：数据直接取自上游 MocLG/GhostSam 的 SeriesTable.kt（2026-12-07 复核）——
-    // 上游按系列（s22 / s26 / zf8）给出具体的型号代码全集与固件构建号全集（上游注明
-    // builds 仅作展示、匹配是粗粒度），没有按 One UI 版本细分，所以这里版本行用该系列
-    // 的 KMI，第一组构建行列型号代码、第二组列构建号，全量照录，不再写「N 条基线 /
-    // M 个构建」式汇总（用户明确反对）。
+    // ghostsam：数据直接取自上游 snothin/GhostSam 的 SeriesTable.kt（2026-12-08 按
+    // 用户指出改正出处：此前误记为 MocLG 的 fork；两边数据仅差 fork 独有的构建
+    // S942BXXS4BZIG 一条，已删，现与上游逐字一致）——上游按系列（s22 / s26 / zf8）
+    // 给出具体的型号代码全集与固件构建号全集（上游注明 builds 仅作展示、匹配是粗
+    // 粒度），没有按 One UI 版本细分，所以这里版本行用该系列的 KMI，第一组构建行列
+    // 型号代码、第二组列构建号，全量照录，不再写「N 条基线 / M 个构建」式汇总
+    // （用户明确反对）。
     "ghostsam" to listOf(
         ToolModelEntry("Galaxy S22", listOf(ToolModelGroup("android12-5.10", "SM-S9010 SM-S901B SM-S901E SM-S901N SM-S901U SM-S901U1 SM-S901W SM-S9060 SM-S906B SM-S906E SM-S906N SM-S906U SM-S906U1 SM-S906W SM-S9080 SM-S908B SM-S908E SM-S908N SM-S908U SM-S908U1 SM-S908W"), ToolModelGroup("", "S9010ZCSAGZB4 S9010ZCSBGZH3 S9010ZHSAGZB4 S9010ZHSBGZH3 S901BXXSNGZD7 S901BXXSOGZH3 S901EXXSDGZB6 S901EXXSEGZE3 S901EXXSEGZF1 S901EXXSEGZH4 S901NKSS8GZB2 S901NKSS9GZE5 S901NKSS9GZH3 S901U1UES9GZB4 S901U1UESAGZF3 S901U1UESAGZH3 S901USQS9GZB4 S901USQSAGZF3 S901USQSAGZH3 S901WVLS9GZB6 S901WVLSAGZE3 S901WVLSAGZH3 S9060ZCSAGZB4 S9060ZCSBGZH3 S9060ZHSAGZB4 S9060ZHSBGZH3 S906BXXSNGZD7 S906BXXSOGZH3 S906EXXSDGZB6 S906EXXSEGZF1 S906EXXSEGZH4 S906NKSS8GZB2 S906NKSS9GZE5 S906NKSS9GZH3 S906U1UES9GZB4 S906U1UESAGZF3 S906U1UESAGZH3 S906USQS9GZB4 S906USQSAGZF3 S906USQSAGZH3 S906WVLS9GZB6 S906WVLSAGZE3 S906WVLSAGZH3 S9080ZCSAGZB4 S9080ZCSBGZE3 S9080ZCSBGZH3 S9080ZHSAGZB4 S9080ZHSBGZH3 S908BXXSNGZD7 S908BXXSOGZH3 S908EXXSDGZB6 S908EXXSEGZE3 S908EXXSEGZF1 S908EXXSEGZH4 S908NKSS8GZB2 S908NKSS9GZE5 S908NKSS9GZH3 S908U1UES9GZB4 S908U1UESAGZF3 S908U1UESAGZH3 S908USQS9GZB4 S908USQSAGZF3 S908USQSAGZH3 S908WVLS9GZB6 S908WVLSAGZE3 S908WVLSAGZH3"))),
-        ToolModelEntry("Galaxy S26", listOf(ToolModelGroup("android16-6.12", "SM-S9420 SM-S942B SM-S942C SM-S942N SM-S942Q SM-S942U SM-S942U1 SM-S942W SM-S942Z SM-S9470 SM-S947B SM-S947C SM-S947N SM-S947Q SM-S947U SM-S947U1 SM-S947W SM-S947Z SM-S9480 SM-S948B SM-S948C SM-S948N SM-S948Q SM-S948U SM-S948U1 SM-S948W SM-S948Z"), ToolModelGroup("", "S9420ZCS2AZE1 S9420ZCS3AZF1 S9420ZCS4AZH3 S9420ZCS4AZI1 S9420ZCU1AZCG S9420ZHS2AZE1 S9420ZHS3AZF1 S9420ZHS4AZH3 S9420ZHU1AZCF S942BXXS1AZC7 S942BXXS2AZE2 S942BXXS3AZF1 S942BXXS3AZF4 S942BXXS4AZG5 S942BXXS4AZHA S942BXXS4BZIG S942BXXU1AZCF S942BXXU2AZDE S942NKSS1AZC7 S942NKSS2AZE1 S942NKSS3AZF1 S942NKSS4AZG5 S942NKSS4AZHA S942NKSU1AZCF S942NKSU2AZDE S942NKSU4BZI6 S942QOPS1AZF2 S942QOPS1AZH9 S942QOPU1AZDE S942U1UES1AZC7 S942U1UES2AZE1 S942U1UES3AZF1 S942U1UES4AZG3 S942U1UES4AZH5 S942U1UEU1AZCF S942U1UEU2AZDE S942USQS1AZC8 S942USQS2AZE1 S942USQS3AZF1 S942USQS4AZG3 S942USQS4AZH5 S942USQU1AZCF S942USQU2AZDI S942USQU4BZID S942WVLS1AZC7 S942WVLS2AZE1 S942WVLS3AZF1 S942WVLS4AZG3 S942WVLS4AZH5 S942WVLU1AZCF S942WVLU2AZDE S942ZSCS1AZF2 S942ZSCS1AZH9 S9470ZCS2AZE1 S9470ZCS3AZF1 S9470ZCS4AZH3 S9470ZCS4AZI1 S9470ZCU1AZCG S9470ZHS2AZE1 S9470ZHS3AZF1 S9470ZHS4AZH3 S9470ZHU1AZCF S947BXXS1AZC7 S947BXXS2AZE2 S947BXXS3AZF1 S947BXXS3AZF4 S947BXXS4AZG5 S947BXXS4AZHA S947BXXU1AZCF S947BXXU2AZDE S947NKSS1AZC7 S947NKSS2AZE1 S947NKSS3AZF1 S947NKSS4AZG5 S947NKSS4AZHA S947NKSU1AZCF S947NKSU2AZDE S947NKSU4BZI6 S947QOPS1AZF2 S947QOPS1AZH9 S947QOPU1AZDE S947U1UES1AZC7 S947U1UES2AZE1 S947U1UES3AZF1 S947U1UES4AZG3 S947U1UES4AZH5 S947U1UEU1AZCF S947U1UEU2AZDE S947USQS1AZC7 S947USQS2AZE1 S947USQS3AZF1 S947USQS4AZG3 S947USQS4AZH5 S947USQU1AZCF S947USQU2AZDI S947USQU4BZID S947WVLS1AZC7 S947WVLS2AZE1 S947WVLS3AZF1 S947WVLS4AZG3 S947WVLS4AZH5 S947WVLU1AZCF S947WVLU2AZDE S947ZSCS1AZF2 S947ZSCS1AZH9 S9480ZCS2AZE1 S9480ZCS3AZF1 S9480ZCS4AZG1 S9480ZCS4AZHL S9480ZCS4AZI1 S9480ZCU1AZCG S9480ZHS2AZE1 S9480ZHS3AZF1 S9480ZHS4AZHL S9480ZHU1AZCF S948BXXS1AZC7 S948BXXS2AZE2 S948BXXS2AZE3 S948BXXS3AZF1 S948BXXS3AZF4 S948BXXS4AZG6 S948BXXS4AZHL S948BXXS4AZHM S948BXXU1AZCF S948CONS1AZF2 S948CONS1AZHL S948NKSS1AZC7 S948NKSS2AZE1 S948NKSS3AZF1 S948NKSS4AZG3 S948NKSU1AZCF S948NKSU2AZDE S948NKSU4AZHJ S948NKSU4BZI6 S948QOPS1AZF2 S948QOPS1AZHL S948QOPU1AZDE S948U1UES1AZC7 S948U1UES2AZE1 S948U1UES3AZF1 S948U1UES4AZG3 S948U1UES4AZHL S948U1UEU1AZCF S948U1UEU2AZDE S948USQS2AZE1 S948USQS3AZF1 S948USQS4AZG3 S948USQS4AZHL S948USQU1AZCF S948USQU2AZDI S948USQU4BZID S948WVLS1AZC7 S948WVLS2AZE1 S948WVLS3AZF1 S948WVLS4AZG3 S948WVLS4AZHL S948WVLU1AZCF S948WVLU2AZDE S948ZSCS1AZF2 S948ZSCS1AZHL"))),
+        ToolModelEntry("Galaxy S26", listOf(ToolModelGroup("android16-6.12", "SM-S9420 SM-S942B SM-S942C SM-S942N SM-S942Q SM-S942U SM-S942U1 SM-S942W SM-S942Z SM-S9470 SM-S947B SM-S947C SM-S947N SM-S947Q SM-S947U SM-S947U1 SM-S947W SM-S947Z SM-S9480 SM-S948B SM-S948C SM-S948N SM-S948Q SM-S948U SM-S948U1 SM-S948W SM-S948Z"), ToolModelGroup("", "S9420ZCS2AZE1 S9420ZCS3AZF1 S9420ZCS4AZH3 S9420ZCS4AZI1 S9420ZCU1AZCG S9420ZHS2AZE1 S9420ZHS3AZF1 S9420ZHS4AZH3 S9420ZHU1AZCF S942BXXS1AZC7 S942BXXS2AZE2 S942BXXS3AZF1 S942BXXS3AZF4 S942BXXS4AZG5 S942BXXS4AZHA S942BXXU1AZCF S942BXXU2AZDE S942NKSS1AZC7 S942NKSS2AZE1 S942NKSS3AZF1 S942NKSS4AZG5 S942NKSS4AZHA S942NKSU1AZCF S942NKSU2AZDE S942NKSU4BZI6 S942QOPS1AZF2 S942QOPS1AZH9 S942QOPU1AZDE S942U1UES1AZC7 S942U1UES2AZE1 S942U1UES3AZF1 S942U1UES4AZG3 S942U1UES4AZH5 S942U1UEU1AZCF S942U1UEU2AZDE S942USQS1AZC8 S942USQS2AZE1 S942USQS3AZF1 S942USQS4AZG3 S942USQS4AZH5 S942USQU1AZCF S942USQU2AZDI S942USQU4BZID S942WVLS1AZC7 S942WVLS2AZE1 S942WVLS3AZF1 S942WVLS4AZG3 S942WVLS4AZH5 S942WVLU1AZCF S942WVLU2AZDE S942ZSCS1AZF2 S942ZSCS1AZH9 S9470ZCS2AZE1 S9470ZCS3AZF1 S9470ZCS4AZH3 S9470ZCS4AZI1 S9470ZCU1AZCG S9470ZHS2AZE1 S9470ZHS3AZF1 S9470ZHS4AZH3 S9470ZHU1AZCF S947BXXS1AZC7 S947BXXS2AZE2 S947BXXS3AZF1 S947BXXS3AZF4 S947BXXS4AZG5 S947BXXS4AZHA S947BXXU1AZCF S947BXXU2AZDE S947NKSS1AZC7 S947NKSS2AZE1 S947NKSS3AZF1 S947NKSS4AZG5 S947NKSS4AZHA S947NKSU1AZCF S947NKSU2AZDE S947NKSU4BZI6 S947QOPS1AZF2 S947QOPS1AZH9 S947QOPU1AZDE S947U1UES1AZC7 S947U1UES2AZE1 S947U1UES3AZF1 S947U1UES4AZG3 S947U1UES4AZH5 S947U1UEU1AZCF S947U1UEU2AZDE S947USQS1AZC7 S947USQS2AZE1 S947USQS3AZF1 S947USQS4AZG3 S947USQS4AZH5 S947USQU1AZCF S947USQU2AZDI S947USQU4BZID S947WVLS1AZC7 S947WVLS2AZE1 S947WVLS3AZF1 S947WVLS4AZG3 S947WVLS4AZH5 S947WVLU1AZCF S947WVLU2AZDE S947ZSCS1AZF2 S947ZSCS1AZH9 S9480ZCS2AZE1 S9480ZCS3AZF1 S9480ZCS4AZG1 S9480ZCS4AZHL S9480ZCS4AZI1 S9480ZCU1AZCG S9480ZHS2AZE1 S9480ZHS3AZF1 S9480ZHS4AZHL S9480ZHU1AZCF S948BXXS1AZC7 S948BXXS2AZE2 S948BXXS2AZE3 S948BXXS3AZF1 S948BXXS3AZF4 S948BXXS4AZG6 S948BXXS4AZHL S948BXXS4AZHM S948BXXU1AZCF S948CONS1AZF2 S948CONS1AZHL S948NKSS1AZC7 S948NKSS2AZE1 S948NKSS3AZF1 S948NKSS4AZG3 S948NKSU1AZCF S948NKSU2AZDE S948NKSU4AZHJ S948NKSU4BZI6 S948QOPS1AZF2 S948QOPS1AZHL S948QOPU1AZDE S948U1UES1AZC7 S948U1UES2AZE1 S948U1UES3AZF1 S948U1UES4AZG3 S948U1UES4AZHL S948U1UEU1AZCF S948U1UEU2AZDE S948USQS2AZE1 S948USQS3AZF1 S948USQS4AZG3 S948USQS4AZHL S948USQU1AZCF S948USQU2AZDI S948USQU4BZID S948WVLS1AZC7 S948WVLS2AZE1 S948WVLS3AZF1 S948WVLS4AZG3 S948WVLS4AZHL S948WVLU1AZCF S948WVLU2AZDE S948ZSCS1AZF2 S948ZSCS1AZHL"))),
         ToolModelEntry("Galaxy Z Fold8", listOf(ToolModelGroup("android16-6.12", "SM-F9710 SM-F971B SM-F971C SM-F971N SM-F971Q SM-F971U SM-F971U1 SM-F971W SM-F971Z SM-F9760 SM-F976B SM-F976C SM-F976N SM-F976Q SM-F976U SM-F976U1 SM-F976W SM-F976Z"), ToolModelGroup("", "F9710ZCS2AZH8 F9710ZCU1AZFW F9710ZCU1AZGI F9710ZCU3AZI9 F9710ZSS2AZH7 F9710ZSU1AZFX F9710ZSU1AZGI F9710ZSU3AZI5 F971BXXS2AZH7 F971BXXU1AZFW F971BXXU1AZGI F971BXXU3AZI5 F971NKSS2AZH7 F971NKSU1AZFW F971NKSU1AZGI F971NKSU3AZI5 F971QOPS1AZH7 F971QOPU1AZFW F971QOPU1AZGI F971U1UES2AZH7 F971U1UEU1AZFW F971U1UEU1AZGI F971U1UEU3AZI5 F971U1UEU3AZI8 F971USQS2AZH7 F971USQS2AZH8 F971USQU1AZFW F971USQU1AZGI F971USQU3AZI5 F971USQU3AZI8 F971WVLS2AZH7 F971WVLU1AZFW F971WVLU1AZGJ F971WVLU3AZI5 F971ZSCS1AZH7 F971ZSCU1AZFW F971ZSCU1AZGI F9760ZCS2AZH8 F9760ZCU1AZFW F9760ZCU1AZGI F9760ZCU3AZI9 F9760ZSS2AZH7 F9760ZSU1AZFX F9760ZSU1AZGI F9760ZSU3AZI5 F976BXXS2AZH7 F976BXXU1AZFW F976BXXU1AZGI F976BXXU3AZI5 F976NKSS2AZH7 F976NKSU1AZFW F976NKSU1AZGI F976NKSU3AZI5 F976QOPS1AZH7 F976QOPU1AZFW F976QOPU1AZGI F976U1UES2AZH7 F976U1UEU1AZFW F976U1UEU1AZGI F976U1UEU3AZI5 F976U1UEU3AZI8 F976USQS2AZH7 F976USQU1AZFW F976USQU1AZGI F976USQU3AZI5 F976USQU3AZI8 F976WVLS2AZH7 F976WVLU1AZFW F976WVLU1AZGI F976WVLU3AZI5 F976ZSCS1AZH7 F976ZSCU1AZFW F976ZSCU1AZGI"))),
         ToolModelEntry("dirtyfrag（按 KMI 匹配）", listOf(ToolModelGroup("android12-5.10", "已实测"), ToolModelGroup("android13-5.10", "未实测"), ToolModelGroup("android13-5.15", "已实测"), ToolModelGroup("android14-5.15", "未实测"), ToolModelGroup("android14-6.1", "部分支持：仅内核 ≤ 6.1.71，6.1.72 及以上不支持"), ToolModelGroup("android15-6.6", "已实测"), ToolModelGroup("android16-6.12", "已实测"), ToolModelGroup("android17-6.18", "未实测"))),
     ),
@@ -971,9 +976,12 @@ private val RegionTagNames = setOf("国行", "港版", "台版", "美版", "韩�
  * 标题尾部括号注里的地区（纯函数）：「Galaxy S25+（国行）」→ [国行]；
  * 「Galaxy S24 Ultra（港版/台版）」→ [港版, 台版]。括号里只要有一段不是地区词
  * （型号代码、说明文字等）就整体不认、返回空表——那不是地区注，不动它。
+ * 例外（用户裁定）：括号注是「其他地区/运营商版本」一类说法的，统一成 [其他]
+ * 一个标签——不在标题里留长后缀，标签盒里就写「其他」。
  */
 fun headingRegionNames(heading: String): List<String> {
     val m = Regex("[（(]([^（）()]*)[）)]\\s*$").find(heading.trim()) ?: return emptyList()
+    if (m.groupValues[1].contains("其他")) return listOf("其他")
     val parts = m.groupValues[1].split('/', '／').map { it.trim() }.filter { it.isNotEmpty() }
     return if (parts.isNotEmpty() && parts.all { it in RegionTagNames }) parts else emptyList()
 }
@@ -989,10 +997,10 @@ fun stripHeadingRegion(heading: String): String {
 
 /**
  * 机型展示形态（纯函数）：名字 + 地区标签列表。名字按 [displayModelHeading]
- * （显示机型开关决定营销名/原文）再去掉地区括号注；地区先由型号代码后缀判读
- * （标题本身是代码、或标题里嵌着代码时），判不到再用标题自己的地区括号注。
- * 机型支持页与自动配置的机型行共用，保证全 App 一个形态：名字 + 标签盒，
- * 不再有括号地区字样。标签与开关形态无关，两种形态下都出。
+ * （恒出营销名——「显示机型」开关已下线）再去掉地区括号注；地区先由型号代码
+ * 后缀判读（标题本身是代码、或标题里嵌着代码时），判不到再用标题自己的地区
+ * 括号注。机型支持页与自动配置的机型行共用，保证全 App 一个形态：名字 +
+ * 标签盒，不再有括号地区字样。
  */
 fun modelHeadingDisplay(heading: String, showNames: Boolean): Pair<String, List<String>> {
     val trimmed = heading.trim()
@@ -1079,6 +1087,158 @@ fun modelFitLine(tokens: List<String>): String {
     return if (tokens.size > 6) "$shown …等${tokens.size}个" else shown
 }
 
+/** OneUI 版本的展示形（纯函数）：「OneUI9」→「OneUI 9」、「OneUI8.5」→「OneUI 8.5」——OneUI 与版本之间留一个空格（用户定稿统一格式）。 */
+fun spacedOneUiVersion(prefix: String): String =
+    if (prefix.startsWith("OneUI") && prefix.length > 5 && prefix[5].isDigit()) "OneUI " + prefix.substring(5) else prefix
+
+/**
+ * 统一格式里的一行固件（纯函数）：一个 One UI 版本一行，构建短号空格分隔；
+ * [version] 为 null 是归不到任何版本的裸构建行。社区已验证构建的「-CE*」
+ * 后缀已经在构建短号里（由分组的 community 标记带入），不在这里再加。
+ */
+data class ModelFirmwareLine(val version: String?, val builds: List<String>) {
+    fun text(): String =
+        if (version != null) (listOf(version) + builds).joinToString(" ") else builds.joinToString(" ")
+}
+
+/**
+ * 把一组版本组折成统一格式的固件行（纯函数）：同版本的多个组（官方组 + 社区组等）
+ * 并到同一行，-CE* 只跟社区组的构建；归不到版本的构建合成一条裸行，排在它出现
+ * 的位置之后（实现上统一排在版本行之后，与旧 token 串的顺序观感一致）。
+ * 条目内不去重（同一短号可能来自不同 CSC 的不同构建）；跨条目合并去重在
+ * [mergedFirmwareLines] 里按条目粒度做。maxBuilds 给定时跨行截断（搜索块用，
+ * 口径同旧的 6 个上限），截断后在最后一行尾注「…等N个」，N 是构建总数。
+ */
+private fun firmwareLinesFromGroups(groups: List<ToolModelGroup>, dedupeAgainst: MutableSet<String>?): List<ModelFirmwareLine> {
+    val order = mutableListOf<String?>()
+    val byVersion = mutableMapOf<String?, MutableList<String>>()
+    fun bucket(version: String?): MutableList<String> {
+        if (version !in byVersion) {
+            byVersion[version] = mutableListOf()
+            order += version
+        }
+        return byVersion.getValue(version)
+    }
+    for (group in groups) {
+        val prefix = fitGroupPrefix(group.label)
+        val version = prefix?.let(::spacedOneUiVersion)
+        val suffix = if (group.community) "-CE*" else ""
+        val builds = group.builds.split(' ')
+            .filter { it.isNotBlank() && !BareModelCodeRegex.matches(it) }
+            .map { shortBuildToken(it) + suffix }
+        if (version != null) {
+            val list = bucket(version)
+            if (builds.isEmpty()) continue // 版本行已由 bucket 建好（可能只有版本没有构建）
+            for (b in builds) {
+                val key = "$version|$b"
+                if (dedupeAgainst != null && !dedupeAgainst.add(key)) continue
+                list += b
+            }
+        } else if (builds.isNotEmpty()) {
+            val list = bucket(null)
+            for (b in builds) {
+                val key = "|$b"
+                if (dedupeAgainst != null && !dedupeAgainst.add(key)) continue
+                list += b
+            }
+        }
+    }
+    // 裸行排到版本行之后；版本行之间、裸行内部都保持出现顺序。
+    val versions = order.filter { it != null }
+    val lines = versions.map { ModelFirmwareLine(it, byVersion.getValue(it)) }
+    val bare = byVersion[null]?.takeIf { it.isNotEmpty() }?.let { ModelFirmwareLine(null, it) }
+    return if (bare != null) lines + bare else lines
+}
+
+/** 一个条目的固件展示行（纯函数，用户定稿统一格式）：机型支持页用，全量不截断。 */
+fun modelFirmwareLines(entry: ToolModelEntry): List<ModelFirmwareLine> =
+    firmwareLinesFromGroups(entry.groups, dedupeAgainst = null)
+
+/**
+ * 多个条目合并后的固件展示行（纯函数）：搜索结果里同一机型同一工具的多个条目
+ * 合成一块时用——跨条目按「版本+构建」去重（同一构建在地区分条里重复出现只留
+ * 一份），条目内不去重；maxBuilds 截断口径同 [firmwareLinesFromGroups]。
+ */
+fun mergedFirmwareLines(entries: List<ToolModelEntry>, maxBuilds: Int): List<ModelFirmwareLine> {
+    val seen = mutableSetOf<String>()
+    val all = mutableListOf<ModelFirmwareLine>()
+    val order = mutableListOf<String?>()
+    val byVersion = mutableMapOf<String?, MutableList<String>>()
+    for (entry in entries) {
+        for (line in firmwareLinesFromGroups(entry.groups, dedupeAgainst = seen)) {
+            if (line.version !in byVersion) {
+                byVersion[line.version] = mutableListOf()
+                order += line.version
+            }
+            byVersion.getValue(line.version) += line.builds
+        }
+    }
+    for (v in order) all += ModelFirmwareLine(v, byVersion.getValue(v))
+    val total = all.sumOf { it.builds.size }
+    if (total <= maxBuilds) return all
+    var budget = maxBuilds
+    val kept = mutableListOf<ModelFirmwareLine>()
+    for (line in all) {
+        if (budget <= 0) break
+        val take = line.builds.take(budget)
+        budget -= take.size
+        kept += ModelFirmwareLine(line.version, take)
+        if (budget == 0) break
+    }
+    val last = kept.last()
+    kept[kept.lastIndex] = last.copy(builds = last.builds + "…等${total}个")
+    return kept
+}
+
+/**
+ * 限定行（纯函数）：版本换算不出的非空标签是事实性限定语（「GhostLock 精确匹配」
+ * 「社区 port 版」「仅 shell 链路…」等），原样成行排在固件行之下，不替它编版本。
+ */
+fun modelQualifierLines(entry: ToolModelEntry): List<String> =
+    entry.groups.filter { it.label.isNotBlank() && fitGroupPrefix(it.label) == null }.map { it.label }
+
+/**
+ * 一个条目最终定到的型号代码（纯函数）：先走条目自身数据（标题/构建行提取），
+ * 定不到唯一代码时查共享机型库（[ModelDb] 当前快照，内置 [ModelDatabase] 起步、
+ * 联网更新）——按标题基名找机型、按标题
+ * 地区注找该地区的变体代码（「国际版」按库里的全球版计）。库里也没有、或该
+ * 地区有多个代码定不下来时返回 null，不猜。系列条目（多代码）天然返回 null。
+ */
+fun resolveEntryCode(entry: ToolModelEntry): String? {
+    entryModelCodes(entry).singleOrNull()?.let { return it }
+    val name = baseModelName(entry.heading)
+    val model = ModelDb.models().firstOrNull { it.name == name } ?: return null
+    val regions = headingRegionNames(entry.heading)
+    // 「其他」是兜底聚合桶（一条横跨多个其他地区代码），不能凭数据库反推单一代码。
+    if ("其他" in regions) return null
+    for (region in regions) {
+        val label = if (region == "国际版") ModelRegion.GLOBAL.label else region
+        val variant = model.variants.firstOrNull { it.region.label == label } ?: continue
+        variant.codes.singleOrNull()?.let { return it }
+    }
+    return null
+}
+
+/** 机型条目在统一格式下的展示形态（纯函数）：营销名（第一行）+ 地区标签 + 型号代码（第二行）。 */
+data class ModelEntryDisplay(val name: String, val regions: List<String>, val code: String?)
+
+/**
+ * 统一格式的条目展示（纯函数）：名字与地区沿用 [modelHeadingDisplay] 的口径
+ * （营销名优先、地区进标签盒、「其他地区/运营商版本」收成 [其他]），代码永远是
+ * 型号代码本身（[resolveEntryCode]）——不再出现「代码位放营销名」的旧形态，
+ * 也不再有查看时开关：名字与代码恒同时出现。
+ */
+fun supportEntryDisplay(entry: ToolModelEntry): ModelEntryDisplay {
+    val (name, regions) = modelHeadingDisplay(entry.heading, showNames = true)
+    val code = resolveEntryCode(entry)
+    val resolvedName = if (code != null && ModelCodeNames[code] == null) {
+        ModelDb.ownerOf(code)?.model?.name ?: name
+    } else {
+        name
+    }
+    return ModelEntryDisplay(resolvedName, regions, code)
+}
+
 /** 标题的基名（纯函数）：去掉尾部的括号注与裸代码 token，「Galaxy Z Fold 7 (SM-F966U BZG3)」→「Galaxy Z Fold 7」。 */
 private fun baseModelName(heading: String): String {
     var name = heading.trim()
@@ -1096,8 +1256,8 @@ private fun baseModelName(heading: String): String {
 private fun headingModelCode(entry: ToolModelEntry): String? =
     entry.heading.split(Regex("[^A-Za-z0-9]+")).firstNotNullOfOrNull(::extractModelCode)
 
-/** 搜索结果里一个工具对该机型的适配明细：工具身份 + 一行固件 token 串（见 [modelFitTokens] / [modelFitLine]）。 */
-data class ModelToolFit(val toolId: String, val toolName: String, val firmware: String)
+/** 搜索结果里一个工具对该机型的适配明细：工具身份 + 统一格式的固件展示行（见 [mergedFirmwareLines]）。 */
+data class ModelToolFit(val toolId: String, val toolName: String, val firmwareLines: List<String>)
 
 /** 搜索结果按机型归组后的一块：机型名（营销名优先）、型号代码、地区标签、适配的工具列表。 */
 data class ModelResultGroup(
@@ -1128,29 +1288,31 @@ fun groupModelHits(hits: List<ModelSearchHit>): List<ModelResultGroup> {
     }
     return order.map { key ->
         val groupHits = byKey.getValue(key)
-        val code = if (key.startsWith("code:")) key.removePrefix("code:") else headingModelCode(groupHits.first().entry)
+        // 代码：归组键自带的代码优先；标题归组的条目走统一解析（条目自身数据
+        // 提取不到时查自建机型库补全，见 resolveEntryCode）。
+        val code = if (key.startsWith("code:")) key.removePrefix("code:")
+            else headingModelCode(groupHits.first().entry)
+                ?: groupHits.firstNotNullOfOrNull { resolveEntryCode(it.entry) }
         val name = when {
-            // 营销名优先；不在表里时取各条目标题基名里最短的一个（地区注最少的那个，
-            // 如 S9280 的四个标题里「Galaxy S24 Ultra（国行）」的基名就是干净的机型名）。
+            // 营销名优先（代码名表 → 机型库 → 各条目标题基名里最短的一个，如 S9280
+            // 的四个标题里「Galaxy S24 Ultra（国行）」的基名就是干净的机型名）。
             code != null -> ModelCodeNames[code]
+                ?: ModelDb.ownerOf(code)?.model?.name
                 ?: groupHits.map { baseModelName(it.entry.heading) }.filter { it.isNotBlank() }.minByOrNull { it.length }
                 ?: code
             else -> stripHeadingRegion(groupHits.first().entry.heading)
         }
         val toolOrder = mutableListOf<String>()
-        val fitTokens = mutableMapOf<String, MutableList<String>>()
+        val fitEntries = mutableMapOf<String, MutableList<ToolModelEntry>>()
         val fitNames = mutableMapOf<String, String>()
         for (hit in groupHits) {
-            val tokens = modelFitTokens(hit.entry)
-            val existing = fitTokens[hit.toolId]
+            val existing = fitEntries[hit.toolId]
             if (existing == null) {
-                fitTokens[hit.toolId] = tokens.toMutableList()
+                fitEntries[hit.toolId] = mutableListOf(hit.entry)
                 fitNames[hit.toolId] = hit.toolName
                 toolOrder += hit.toolId
             } else {
-                // 同一机型下同一工具的多个条目合并：token 拼接去重（同一构建在
-                // 地区分条里重复出现时只留一份）。
-                existing += tokens.filter { it !in existing }
+                existing += hit.entry
             }
         }
         // 地区标签：代码后缀判读优先；定不到代码（或后缀判不出）时用标题自己的
@@ -1159,7 +1321,7 @@ fun groupModelHits(hits: List<ModelSearchHit>): List<ModelResultGroup> {
         val region = code?.let(::modelRegionTag)
             ?: groupHits.firstNotNullOfOrNull { headingRegionName(it.entry.heading) }
         val fits = toolOrder.map { id ->
-            ModelToolFit(id, fitNames.getValue(id), modelFitLine(fitTokens.getValue(id)))
+            ModelToolFit(id, fitNames.getValue(id), mergedFirmwareLines(fitEntries.getValue(id), maxBuilds = 6).map { it.text() })
         }
         ModelResultGroup(key, name, code, region, fits)
     }
@@ -1291,14 +1453,15 @@ fun autoConfigPrerequisites(matchedTools: List<InstallerTool>): List<Prerequisit
 
 /**
  * 机型支持二级页：列出某个 Root 工具支持的机型与固件（数据见 ToolModelSupport）。
- * 搜索已移到安装页主页（跨工具搜，点结果跳到这里）；本页顶栏右端是「显示机型」开关：
- * 开时纯型号代码标题换成营销名（见 ModelCodeNames），每次进页面默认关。
+ * 搜索已移到安装页主页（跨工具搜，点结果跳到这里）。卡片一律用统一格式直接
+ * 渲染（营销名 + 地区标签 + 型号代码 + 按版本分组的固件行，见 supportEntryDisplay
+ * 与 modelFirmwareLines），没有查看时开关或临时查表。
  */
 @Composable
 fun InstallToolModels(vm: FontsViewModel, id: String, padding: PaddingValues) {
+    LaunchedEffect(Unit) { vm.refreshModelDb() }
     val tool = InstallerTools.firstOrNull { it.id == id }
     val entries = ToolModelSupport[id].orEmpty()
-    LaunchedEffect(id) { vm.modelNamesShown = false }
     LazyColumn(
         Modifier.fillMaxSize().contentEdgeFade(),
         state = vm.toolModelsListState,
@@ -1329,35 +1492,30 @@ fun InstallToolModels(vm: FontsViewModel, id: String, padding: PaddingValues) {
             items(entries) { entry ->
                 Surface(shape = TokiCardShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(TokiSpacing.xl), verticalArrangement = Arrangement.spacedBy(TokiSpacing.sm)) {
-                        // 每台机三段（用户定稿格式）：标题（营销名或代码，随〈显示机型〉开关）
-                        // → 第二行 = 地区标签盒 + 标题里没出现的那个标识（开关开时是代码、
-                        // 关时是营销名；两者皆无则整行不出）→ 固件 token 行（与搜索页同一
-                        // 换算：内核/KMI 转 OneUI，无构建时是裸 OneUI{n}；本页是完整清单，
-                        // 不做 6 个截断）。只有事实性限定语、换不出版本的组（如「GhostLock
-                        // 精确匹配」）原样保留成行，不替它编版本。
-                        val (headingText, regions) = modelHeadingDisplay(entry.heading, vm.modelNamesShown)
-                        Text(headingText, style = MaterialTheme.typography.titleMedium)
-                        val entryCode = entryModelCodes(entry).singleOrNull() ?: entryModelCodes(entry).firstOrNull()
-                        val otherId = if (vm.modelNamesShown) entryCode else entryCode?.let { ModelCodeNames[it] }
-                        if (regions.isNotEmpty() || !otherId.isNullOrBlank()) {
+                        // 统一格式（用户定稿）：第一行只有营销名；第二行 = 地区标签盒 +
+                        // 型号代码（代码位永远是代码，定不到唯一代码的系列条目只出标签）；
+                        // 固件按 One UI 版本分组、一版本一行（「OneUI 9 EZJ1-CE* …」，
+                        // 版本与 OneUI 之间留空格）；事实性限定语（换不出版本的组，如
+                        // 「GhostLock 精确匹配」）原样保留成行排在固件行之下。本页是
+                        // 完整清单，不做搜索块的 6 个截断。
+                        val display = supportEntryDisplay(entry)
+                        Text(display.name, style = MaterialTheme.typography.titleMedium)
+                        if (display.regions.isNotEmpty() || display.code != null) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(TokiSpacing.sm),
                             ) {
-                                regions.forEach { RegionTagChip(it) }
-                                if (!otherId.isNullOrBlank()) {
-                                    Text(otherId, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                display.regions.forEach { RegionTagChip(it) }
+                                if (display.code != null) {
+                                    Text(display.code, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
-                        val tokens = modelFitTokens(entry)
-                        if (tokens.isNotEmpty()) {
-                            Text(tokens.joinToString(" "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        modelFirmwareLines(entry).forEach { line ->
+                            Text(line.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        entry.groups.forEach { group ->
-                            if (group.label.isNotBlank() && fitGroupPrefix(group.label) == null) {
-                                Text(group.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                        modelQualifierLines(entry).forEach { qualifier ->
+                            Text(qualifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

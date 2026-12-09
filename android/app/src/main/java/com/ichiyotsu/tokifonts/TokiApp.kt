@@ -240,21 +240,8 @@ private fun TokiAppContent(
                 )
             }
         }
-        // 机型支持页：顶栏右端是「显示机型」开关——开时纯型号代码标题换成营销名，
-        // 数据是构建时写死的映射表，不走网络。按钮用与返回键同一颗 56dp 玻璃 chip
-        // （TokiCircleIconChip，与 TokiScrollBackChip 同尺寸，用户要求两者一样大），
-        // 不用 48dp 的头像式圆钮。
-        vm.tab == 1 && vm.installPage.startsWith("models:") -> {
-            {
-                TokiCircleIconChip(
-                    icon = "smartphone",
-                    label = "显示机型",
-                    backdropBlur = vm.backdropBlur,
-                    hazeState = haze,
-                    onClick = { vm.modelNamesShown = !vm.modelNamesShown },
-                )
-            }
-        }
+        // 机型支持页顶栏不再有「显示机型」开关（用户裁定下线）：卡片一律按统一
+        // 格式直接渲染，营销名与型号代码恒同时显示，没有查看时查表机制。
         else -> null
     }
     val headerTitle: String = when {

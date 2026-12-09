@@ -292,6 +292,13 @@ fun LibraryFloatingToolbar(vm: FontsViewModel, padding: PaddingValues, modifier:
             }
             Spacer(Modifier.weight(1f))
             // 视图切换：列表 / 网格两段（参考图第三段 gallery 在本应用没有对应形态，不做）。
+            // 选中指示就是选中项背后的一块大圆角矩形（12dp 圆角），几何在模糊开/关
+            // 两态下完全一致：容器恒 96×44dp，Row 恒带 4dp 内衬，指示恒 44×36dp，
+            // 朝向容器边框的三边（上、下、外侧）与边框等距 4dp。旧实现指示是与容器
+            // 同高的整颗药丸、四边贴边：模糊关时容器有 3dp 强调色边框，药丸直接
+            // 贴上边框；模糊开时边框只剩 1dp 细线，两态下指示的可见几何不一致。
+            // 背板边框画在自身边界内、不参与布局，所以统一几何只需固定容器与
+            // 内衬，模糊开关只换背板的底色/边框画法，指示尺寸不动。
             Surface(
                 shape = pillShape,
                 color = Color.Transparent,
@@ -299,16 +306,16 @@ fun LibraryFloatingToolbar(vm: FontsViewModel, padding: PaddingValues, modifier:
             ) {
                 Box {
                     TokiScrollChipBackdrop(shape = pillShape, modifier = Modifier.matchParentSize())
-                    Row(Modifier.fillMaxHeight()) {
+                    Row(Modifier.fillMaxHeight().padding(4.dp)) {
                         listOf(0 to "view_list", 1 to "grid_view").forEach { (mode, icon) ->
                             val selected = vm.libraryViewMode == mode
                             Surface(
                                 onClick = { vm.libraryViewMode = mode },
-                                shape = pillShape,
+                                shape = RoundedCornerShape(12.dp),
                                 color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                                modifier = Modifier.fillMaxHeight(),
+                                modifier = Modifier.width(44.dp).fillMaxHeight(),
                             ) {
-                                Box(Modifier.width(44.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Symbol(icon, size = 20.dp, tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }

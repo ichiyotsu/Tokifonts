@@ -187,23 +187,24 @@ class ModelSearchTest {
         assertEquals("Galaxy S24 Ultra", ultra.name) // 各标题基名里最短的一个
         assertEquals("国行", ultra.region) // 0 后缀主标签
         assertEquals(listOf("tool-a", "tool-b"), ultra.tools.map { it.toolId })
-        assertEquals("OneUI6", ultra.tools[0].firmware) // 内核 6.1.145 → Android 14 → OneUI6；构建位是裸代码不算构建
-        // 工具乙：OneUI 组与无标签 PDA 组合并成一条 token 串。
-        assertEquals("OneUI9-DZJ3 DZF2 DZH3", ultra.tools[1].firmware)
+        // 统一格式：固件按 One UI 版本分组、一版本一行，「OneUI 6」带空格。
+        assertEquals(listOf("OneUI 6"), ultra.tools[0].firmwareLines) // 内核 6.1.145 → Android 14 → OneUI 6；构建位是裸代码不算构建
+        // 工具乙：OneUI 组一行、无标签 PDA 组合成裸行。
+        assertEquals(listOf("OneUI 9 DZJ3", "DZF2 DZH3"), ultra.tools[1].firmwareLines)
         val plusB = groups[1]
         assertEquals("Galaxy S24+", plusB.name)
         assertEquals("欧版", plusB.region)
-        assertEquals("OneUI6", plusB.tools[0].firmware)
+        assertEquals(listOf("OneUI 6"), plusB.tools[0].firmwareLines)
         val plus0 = groups[2]
         assertEquals("Galaxy S24+", plus0.name) // 标题基名去掉地区括号注
         assertEquals("国行", plus0.region)
-        assertEquals("DZG1", plus0.tools[0].firmware) // 完整 PDA 压成末 4 位短号
+        assertEquals(listOf("DZG1"), plus0.tools[0].firmwareLines) // 完整 PDA 压成末 4 位短号
         val fe = groups[3]
         assertEquals("Galaxy S25 FE", fe.name) // ModelCodeNames 的营销名
         assertEquals("欧版", fe.region)
         assertEquals(
-            "OneUI6-CZIF OneUI6-CZJ2 OneUI6-CZJC OneUI6-CZK3 OneUI6-BZG1",
-            fe.tools[0].firmware,
+            listOf("OneUI 6 CZIF CZJ2 CZJC CZK3 BZG1"), // 两个 6.1 内核组同属 OneUI 6，并到同一行
+            fe.tools[0].firmwareLines,
         )
     }
 
@@ -223,13 +224,14 @@ class ModelSearchTest {
         val ultra = groups[0]
         assertEquals("SM-S9280", ultra.code)
         assertEquals(1, ultra.tools.size)
-        assertEquals("OneUI9-DZJ3 DZF2 DZH3 DZE2 CZA1", ultra.tools[0].firmware)
-        // 系列条目（构建行是多台机的 PDA）按标题成块、无单一代码；长构建行截断到 6 个并注总数。
+        assertEquals(listOf("OneUI 9 DZJ3", "DZF2 DZH3 DZE2 CZA1"), ultra.tools[0].firmwareLines)
+        // 系列条目（构建行是多台机的 PDA）按标题成块、无单一代码；跨条目合并时
+        // 同版本同构建去重（本例两条 S22 条目的构建去重后 5 个，不触发截断）。
         val s22 = groups[1]
         assertEquals("Galaxy S22", s22.name)
         assertEquals(null, s22.code)
         assertEquals(null, s22.region)
-        assertEquals("OneUI4-GZB4 OneUI4-GZH3 OneUI4-GZB4 OneUI4-GZH3 OneUI4-GZD7 OneUI4-GZH3 …等8个", s22.tools[0].firmware)
+        assertEquals(listOf("OneUI 4 GZB4 GZH3 GZD7 GZB6 GZE3"), s22.tools[0].firmwareLines)
     }
 
     @Test fun headingRegionParsing() {
@@ -250,9 +252,9 @@ class ModelSearchTest {
         val groups = groupModelHits(hits)
         assertEquals(1, groups.size)
         assertEquals("Galaxy S25+", groups[0].name) // 名字里不再留地区括号注
-        assertEquals(null, groups[0].code)
+        assertEquals("SM-S9360", groups[0].code) // 条目自身只有短号 CZG1，代码由自建机型库按名+地区补全
         assertEquals("国行", groups[0].region) // 地区改走标签盒
-        assertEquals("OneUI8.5-CZG1", groups[0].tools[0].firmware)
+        assertEquals(listOf("OneUI 8.5 CZG1"), groups[0].tools[0].firmwareLines)
     }
 
     @Test fun modelHeadingDisplayCases() {

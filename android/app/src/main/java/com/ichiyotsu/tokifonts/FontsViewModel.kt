@@ -76,8 +76,6 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
     /** 安装页主页的机型搜索状态：开关钮在顶栏、搜索框在页里，所以放 ViewModel。不进 savedState。 */
     var installSearchOpen by mutableStateOf(false)
     var installSearchQuery by mutableStateOf("")
-    /** 机型支持页的「显示机型」开关：开时纯型号代码标题换成营销名（映射表在 InstallSolutions）。每次进机型页重置为关。 */
-    var modelNamesShown by mutableStateOf(false)
     /** 安装页三个板块的收起状态（板块 key 集合）；默认全展开。 */
     var collapsedInstallSections by mutableStateOf<Set<String>>(emptySet())
     fun toggleInstallSection(key: String) {
@@ -170,6 +168,55 @@ class FontsViewModel(app: Application, private val savedState: SavedStateHandle 
             }
         }
         loadCatalog()
+        loadCachedModelDb()
+    }
+
+    // ---- 共享机型库联网更新（与 Pro 共建的一份库，见 ModelDb）----
+
+    private fun modelDbCacheFile(): File =
+        File(getApplication<Application>().filesDir, ModelDb.CACHE_FILE_NAME)
+
+    /** 启动时读本地缓存的机型库：解析通过且版本更高才换上，全程静默。 */
+    fun loadCachedModelDb() {
+        val cache = modelDbCacheFile()
+        if (!cache.exists()) return
+        val text = runCatching { cache.readText() }.getOrNull() ?: return
+        val parsed = ModelDb.parseJson(text) ?: return
+        ModelDb.useIfNewer(parsed)
+    }
+
+    private var modelDbRefreshAttempted = false
+
+    /**
+     * 进入机型支持 / 安装页时静默拉取共享机型库（每进程最多试一次）：
+     * 版本严格更高才替换并落缓存；无网、HTTP 错误、解析失败全部静默，
+     * 页面永远用当前生效副本（内置或上次缓存）完整渲染。
+     */
+    fun refreshModelDb() {
+        if (modelDbRefreshAttempted) return
+        modelDbRefreshAttempted = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val client = okhttp3.OkHttpClient.Builder()
+                    .callTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                    .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
+                val request = okhttp3.Request.Builder()
+                    .url(ModelDb.REMOTE_URL)
+                    .header("User-Agent", "tokifonts/${BuildConfig.VERSION_NAME}")
+                    .build()
+                val text = client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@launch
+                    response.body?.string() ?: return@launch
+                }
+                val parsed = ModelDb.parseJson(text) ?: return@launch
+                if (ModelDb.useIfNewer(parsed)) {
+                    runCatching { modelDbCacheFile().writeText(text) }
+                }
+            } catch (_: Throwable) {
+                // 静默：机型库更新失败不打扰用户，内置/缓存副本继续生效。
+            }
+        }
     }
 
     /** 目录加载失败后，错误页的“重试”按钮走这里。 */
